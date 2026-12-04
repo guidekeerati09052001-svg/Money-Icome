@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guide ชีทภาษีและบริหารเงิน — ปีภาษี พ.ศ. 2569</title>
+  <title>Guide ชีทภาษีและบริหารเงิน - ปีภาษี พ.ศ. 2569</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -104,9 +104,20 @@
         { min: 5000000, max: null, rate: 0.35 }
       ];
 
+      const yearState = {
+        activeYear: 2026,
+        years: [2026]
+      };
+
+      function toBuddhistYear(adYear) {
+        return Number(adYear) + 543;
+      }
+
       function createBaselineState() {
         return {
           taxYear: 2569,
+          selectedYear: 2026,
+          availableYears: [2026],
           activeTab: 'summary',
           dividendMethodMode: 'auto', // 'auto' | 'A' | 'B'
           filters: {
@@ -205,7 +216,7 @@
         const saved = safeParseJSON(localStorage.getItem(STORAGE_KEY), null);
         if (!saved || typeof saved !== 'object') return baseline;
 
-        return {
+        const merged = {
           ...baseline,
           ...saved,
           filters: { ...baseline.filters, ...(saved.filters || {}) },
@@ -221,6 +232,15 @@
           incomes: Array.isArray(saved.incomes) ? saved.incomes : baseline.incomes,
           expenses: Array.isArray(saved.expenses) ? saved.expenses : baseline.expenses
         };
+
+        if (Array.isArray(merged.availableYears) && merged.availableYears.length > 0) {
+          yearState.years = Array.from(new Set([2026, ...merged.availableYears.map(Number).filter(n => !Number.isNaN(n))])).sort((a, b) => a - b);
+        }
+        if (merged.selectedYear && yearState.years.includes(Number(merged.selectedYear))) {
+          yearState.activeYear = Number(merged.selectedYear);
+        }
+
+        return merged;
       }
 
       let appState = loadState();
@@ -229,6 +249,9 @@
 
       function saveState() {
         try {
+          appState.selectedYear = yearState.activeYear;
+          appState.availableYears = [...yearState.years];
+          appState.taxYear = toBuddhistYear(yearState.activeYear);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         } catch (e) {
           showToast('ไม่สามารถบันทึกข้อมูลลงเครื่องได้', 'error');
@@ -295,6 +318,69 @@
         return m >= 1 && m <= 12 ? m : 1;
       }
 
+      function isItemInYear(itemDate, targetYear = yearState.activeYear) {
+        if (!itemDate) return Number(targetYear) === 2026;
+        const str = String(itemDate).trim();
+        const isoMatch = str.match(/^(\d{4})[-/]\d{1,2}[-/]\d{1,2}/);
+        if (isoMatch) return Number(isoMatch[1]) === Number(targetYear);
+        const dmyMatch = str.match(/\d{1,2}[-/]\d{1,2}[-/](\d{4})/);
+        if (dmyMatch) {
+          const y = Number(dmyMatch[1]);
+          const normalizedAd = y > 2400 ? y - 543 : y;
+          return normalizedAd === Number(targetYear);
+        }
+        return Number(targetYear) === 2026;
+      }
+
+      function renderYearSelector() {
+        const adYear = yearState.activeYear;
+        const beYear = toBuddhistYear(adYear);
+
+        document.title = `Guide ชีทภาษีและบริหารเงิน - ปีภาษี พ.ศ. ${beYear}`;
+
+        const selectEl = document.getElementById('yearSelect');
+        if (selectEl) {
+          selectEl.innerHTML = yearState.years
+            .map(y => `<option value="${y}" ${y === adYear ? 'selected' : ''}>${y} (พ.ศ. ${toBuddhistYear(y)})</option>`)
+            .join('');
+        }
+
+        document.querySelectorAll('[data-year-badge]').forEach(el => {
+          el.textContent = `(ปี ${beYear})`;
+        });
+
+        document.querySelectorAll('[data-year-header-badge]').forEach(el => {
+          el.textContent = `ปีภาษี พ.ศ. ${beYear}`;
+        });
+
+        document.querySelectorAll('[data-monthly-table-title]').forEach(el => {
+          el.textContent = `ตารางสรุปรายรับ-รายจ่ายรายเดือน (ม.ค. - ธ.ค. ${beYear})`;
+        });
+
+        document.querySelectorAll('[data-year-total-label]').forEach(el => {
+          el.textContent = `รวมทั้งปี ${beYear}`;
+        });
+      }
+
+      function addNextYear() {
+        const nextYear = Math.max(...yearState.years) + 1;
+        if (!yearState.years.includes(nextYear)) {
+          yearState.years.push(nextYear);
+        }
+        yearState.activeYear = nextYear;
+        saveState();
+        renderApp();
+        showToast(`เพิ่มและสลับไปยังปี ${nextYear} (พ.ศ. ${toBuddhistYear(nextYear)}) แล้ว`);
+      }
+
+      function selectYear(year) {
+        const numYear = Number(year);
+        if (!yearState.years.includes(numYear)) return;
+        yearState.activeYear = numYear;
+        saveState();
+        renderApp();
+      }
+
       function calculateProgressiveTax(taxableIncome, brackets) {
         const income = Math.max(0, Number(taxableIncome) || 0);
         let totalTax = 0;
@@ -305,7 +391,6 @@
           const min = Number(b.min) || 0;
           const max = b.max === null || b.max === undefined || b.max === '' ? Infinity : Number(b.max);
           const rate = Number(b.rate) || 0;
-
           if (income > min) {
             const upper = Math.min(income, max);
             const sliceAmount = Math.max(0, upper - min);
@@ -329,17 +414,16 @@
             });
           }
         }
-
         return { totalTax, marginalRate, rows };
       }
 
       function computeTaxEngine(state) {
+        const activeIncomes = state.incomes.filter(item => isItemInYear(item.date, yearState.activeYear));
         const byCat = {};
         for (const c of INCOME_CATEGORIES) {
           byCat[c.id] = { amount: 0, withheld: 0, count: 0 };
         }
-
-        for (const item of state.incomes) {
+        for (const item of activeIncomes) {
           const cat = getCategoryMeta(item.category);
           if (!byCat[cat.id]) {
             byCat[cat.id] = { amount: 0, withheld: 0, count: 0 };
@@ -349,14 +433,13 @@
           byCat[cat.id].count += 1;
         }
 
-        const totalGrossIncome = state.incomes.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-        const totalWithheldAll = state.incomes.reduce((s, x) => s + (Number(x.withheld) || 0), 0);
+        const totalGrossIncome = activeIncomes.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+        const totalWithheldAll = activeIncomes.reduce((s, x) => s + (Number(x.withheld) || 0), 0);
 
         const income40_1 =
           (byCat.salary?.amount || 0) +
           (byCat.conscript_pay?.amount || 0) +
           (byCat.bonus_other_40_1?.amount || 0);
-
         const withheld40_1 =
           (byCat.salary?.withheld || 0) +
           (byCat.conscript_pay?.withheld || 0) +
@@ -387,12 +470,10 @@
           income40_1 * (Number(state.settings.expenseRate40_1) || 0),
           Number(state.settings.expenseCap40_1) || 0
         );
-
         const expenseOther = Math.min(
           otherAssessableAmount * (Number(state.settings.otherExpenseRate) || 0),
           Number(state.settings.otherExpenseCap) || 0
         );
-
         const totalExpenseDeduction = expense40_1 + expenseOther;
 
         const totalDeductions = Object.values(state.deductions).reduce(
@@ -418,14 +499,12 @@
         const baseTaxBeforeDividend = Math.max(progressiveExclDiv.totalTax, minTaxAmount);
 
         // Section 3: Method A vs Method B for Thai Dividend
-        // Method A: Do not include dividend in progressive calculation; final 10% withholding stands
         const methodATaxOnIncome = baseTaxBeforeDividend;
         const methodAFinalDivTax = dividendAmount * 0.10;
         const methodATotalLiability = methodATaxOnIncome + methodAFinalDivTax;
         const methodAPaidCredits = totalWithheldAll;
         const methodANetPayableOrRefund = methodATotalLiability - methodAPaidCredits;
 
-        // Method B: Include dividend in gross income, apply progressive tax, then deduct 10% withheld + tax credit
         const netIncomeInclDividend = Math.max(
           0,
           baseIncomeBeforeDividend + dividendAmount - totalExpenseDeduction - totalDeductions
@@ -472,6 +551,7 @@
         );
 
         return {
+          activeIncomeCount: activeIncomes.length,
           byCat,
           totalGrossIncome,
           totalWithheldAll,
@@ -521,6 +601,9 @@
       }
 
       function computeMonthlyCashflow(state) {
+        const activeIncomes = state.incomes.filter(item => isItemInYear(item.date, yearState.activeYear));
+        const activeExpenses = state.expenses.filter(item => isItemInYear(item.date, yearState.activeYear));
+
         const months = THAI_MONTHS.map(m => ({
           ...m,
           income: 0,
@@ -531,12 +614,12 @@
           netCashflow: 0
         }));
 
-        for (const inc of state.incomes) {
+        for (const inc of activeIncomes) {
           const mIdx = getMonthFromDate(inc.date) - 1;
           months[mIdx].income += Number(inc.amount) || 0;
         }
 
-        for (const exp of state.expenses) {
+        for (const exp of activeExpenses) {
           const mIdx = getMonthFromDate(exp.date) - 1;
           const amt = Number(exp.amount) || 0;
           if (exp.type === 'save') {
@@ -566,6 +649,7 @@
         const yearNet = yearIncome - yearOutflow;
 
         return {
+          activeExpenseCount: activeExpenses.length,
           months,
           yearIncome,
           yearSpend,
@@ -578,6 +662,9 @@
 
       function renderTopBar(tax, cash) {
         const isDark = document.documentElement.classList.contains('dark');
+        const adYear = yearState.activeYear;
+        const beYear = toBuddhistYear(adYear);
+
         return `
           <header class="sticky top-0 z-40 backdrop-blur-xl bg-white/90 dark:bg-[#080a0f]/90 border-b border-slate-200 dark:border-[#232b3e]">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5">
@@ -591,8 +678,8 @@
                       <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
                         Guide ชีทภาษีและบริหารเงิน
                       </h1>
-                      <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                        ปีภาษี พ.ศ. 2569
+                      <span data-year-header-badge class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        ปีภาษี พ.ศ. ${beYear}
                       </span>
                     </div>
                     <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -602,6 +689,17 @@
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
+                  <div class="inline-flex items-center gap-1.5">
+                    <select id="yearSelect" aria-label="เลือกปีภาษี"
+                      class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-[#2a344b] bg-white dark:bg-[#131824] text-slate-800 dark:text-slate-100 cursor-pointer">
+                      ${yearState.years.map(y => `<option value="${y}" ${y === adYear ? 'selected' : ''}>${y} (พ.ศ. ${toBuddhistYear(y)})</option>`).join('')}
+                    </select>
+                    <button type="button" id="addNextYearBtn" data-action="add-next-year"
+                      class="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 transition cursor-pointer">
+                      + เพิ่มปี
+                    </button>
+                  </div>
+
                   <button type="button" data-action="toggle-theme"
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-[#2a344b] bg-slate-50 hover:bg-slate-100 dark:bg-[#131824] dark:hover:bg-[#1a2234] text-slate-700 dark:text-slate-200 transition cursor-pointer">
                     <span>${isDark ? '☀️' : '🌙'}</span>
@@ -625,23 +723,13 @@
                 </div>
               </div>
 
-<div class="inline-flex items-center gap-1.5">
-  <select id="yearSelect" onchange="selectYear(this.value)"
-    class="px-2.5 py-1 rounded-lg text-xs font-semibold border bg-transparent">
-    <option value="2026">2026 (พ.ศ. 2569)</option>
-  </select>
-  <button type="button" onclick="addNextYear()"
-    class="px-2.5 py-1 rounded-lg text-xs font-semibold border">
-    + เพิ่มปี
-  </button>
-</div>
               <nav class="flex items-center gap-1.5 mt-3 overflow-x-auto no-scrollbar pb-0.5" aria-label="เมนูหลัก">
                 ${[
                   { id: 'summary', label: '① สรุปภาษี', badge: tax.activeNetDueOrRefund < 0 ? 'ขอคืน' : null },
-                  { id: 'income', label: '② บันทึกเงินได้', badge: String(appState.incomes.length) },
+                  { id: 'income', label: '② บันทึกเงินได้', badge: String(tax.activeIncomeCount) },
                   { id: 'deductions', label: '③ ค่าลดหย่อน', badge: null },
                   { id: 'budget', label: '④ งบรายเดือน', badge: null },
-                  { id: 'expenses', label: '⑤ บันทึกรายจ่าย', badge: String(appState.expenses.length) },
+                  { id: 'expenses', label: '⑤ บันทึกรายจ่าย', badge: String(cash.activeExpenseCount) },
                   { id: 'settings', label: '⑥ ตั้งค่า', badge: null }
                 ].map(tab => {
                   const active = appState.activeTab === tab.id;
@@ -664,6 +752,7 @@
       }
 
       function renderRevenueDeptHub() {
+        const beYear = toBuddhistYear(yearState.activeYear);
         return `
           <div class="rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-sky-500/10 dark:from-emerald-500/10 dark:via-[#131b2c] dark:to-[#111927] p-4 sm:p-5">
             <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -673,7 +762,7 @@
                   <span>ช่องทางยื่นแบบและตรวจสอบข้อมูลกับกรมสรรพากร</span>
                 </div>
                 <h3 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-1">
-                  พร้อมยื่นภาษีเงินได้บุคคลธรรมดา (ภ.ง.ด.90 / ภ.ง.ด.91) ประจำปีภาษี พ.ศ. 2569
+                  พร้อมยื่นภาษีเงินได้บุคคลธรรมดา (ภ.ง.ด.90 / ภ.ง.ด.91) ประจำปีภาษี พ.ศ. ${beYear}
                 </h3>
                 <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                   ตรวจสอบตัวเลขสรุปด้านล่างให้ครบถ้วน แล้วเปิดระบบยื่นออนไลน์ของกรมสรรพากรในแท็บใหม่ได้ทันที
@@ -702,6 +791,7 @@
       }
 
       function renderSummaryTab(tax) {
+        const beYear = toBuddhistYear(yearState.activeYear);
         const netDue = tax.activeNetDueOrRefund;
         const isRefund = netDue < 0;
         const absDue = Math.abs(netDue);
@@ -736,7 +826,7 @@
         const bracketRows = tax.progressiveExclDiv.rows.map((b, i) => {
           const rangeLabel = b.max === null
             ? `${formatNum(b.min + (i === 0 ? 0 : 1), 0)} บาทขึ้นไป`
-            : `${formatNum(i === 0 ? 0 : b.min + 1, 0)} – ${formatNum(b.max, 0)} บาท`;
+            : `${formatNum(i === 0 ? 0 : b.min + 1, 0)} - ${formatNum(b.max, 0)} บาท`;
           return `
             <tr class="border-b border-slate-100 dark:border-[#1d2434] text-xs sm:text-sm">
               <td class="py-2 px-3 text-slate-700 dark:text-slate-300 tabular-nums">${rangeLabel}</td>
@@ -754,7 +844,7 @@
             <!-- Top 5 KPIs -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
               <div class="rounded-2xl bg-white dark:bg-[#131824] border border-slate-200 dark:border-[#232b3e] p-4">
-                <div class="text-xs text-slate-500 dark:text-slate-400">เงินได้รวมทั้งปี (2569)</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400">เงินได้รวมทั้งปี (${beYear})</div>
                 <div class="text-xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">${formatBaht(tax.totalGrossIncome)}</div>
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 tabular-nums">หัก ณ ที่จ่ายแล้ว ${formatBaht(tax.totalWithheldAll)}</div>
               </div>
@@ -777,7 +867,7 @@
                   ${isRefund ? '(' + formatBaht(absDue) + ')' : formatBaht(absDue)}
                 </div>
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                  ${isRefund ? 'ภาษีหักไว้เกินกว่าภาระภาษี' : absDue === 0 ? 'ไม่มีภาษีค้างชำระเพิ่มเติม' : 'ส่วนต่างหลังหักเครดิต/ภาษีหักไว้'}
+                  ${isRefund ? 'ภาษีหักไว้เกินกว่าภาระภาษี' : absDue === 0 ? 'ไม่มีภาษีค้างชำระเพิ่มเติม' : 'ส่วนต่างหลังหักเครดิตภาษีหักไว้'}
                 </div>
               </div>
 
@@ -797,7 +887,7 @@
               <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#232b3e] flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ส่วนที่ ① ตารางเงินได้พึงประเมินแยกตามประเภท (ปีภาษี 2569)
+                    ส่วนที่ ① ตารางเงินได้พึงประเมินแยกตามประเภท (ปีภาษี ${beYear})
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
                     อ้างอิงรายการจากแท็บ บันทึกเงินได้ (ข้อมูลตั้งต้นจากชีท กองทัพบก ม.ค.–เม.ย. 2569)
@@ -844,14 +934,13 @@
                     หักค่าใช้จ่ายตามเกณฑ์ หักค่าลดหย่อน และตรวจสอบเกณฑ์ภาษีขั้นต่ำ 0.5%
                   </p>
                 </div>
-
                 <div class="space-y-2 text-xs sm:text-sm divide-y divide-slate-100 dark:divide-[#1e2638]">
                   <div class="pt-1.5 flex justify-between gap-2">
                     <span class="text-slate-600 dark:text-slate-300">เงินได้ 40(1) (เงินเดือน/เบี้ยเลี้ยง/โบนัส)</span>
                     <span class="font-semibold tabular-nums text-slate-900 dark:text-white">${formatBaht(tax.income40_1)}</span>
                   </div>
                   <div class="pt-2 flex justify-between gap-2">
-                    <span class="text-slate-600 dark:text-slate-300">หัก ค่าใช้จ่าย 40(1) (${formatPct(appState.settings.expenseRate40_1 * 100, 0)}, สูงสุด ${formatBaht(appState.settings.expenseCap40_1, 0)})</span>
+                    <span class="text-slate-600 dark:text-slate-300">หักค่าใช้จ่าย 40(1) (${formatPct(appState.settings.expenseRate40_1 * 100, 0)}, สูงสุด ${formatBaht(appState.settings.expenseCap40_1, 0)})</span>
                     <span class="font-semibold tabular-nums text-rose-600 dark:text-rose-400">-${formatBaht(tax.expense40_1)}</span>
                   </div>
                   <div class="pt-2 flex justify-between gap-2">
@@ -915,13 +1004,12 @@
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ส่วนที่ ③ เงินปันผลหุ้นไทย — เปรียบเทียบ วิธี A vs วิธี B
+                    ส่วนที่ ③ เงินปันผลหุ้นไทย – เปรียบเทียบ วิธี A vs วิธี B
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
                     กดเลือกวิธีคำนวณเพื่อทดสอบและเปรียบเทียบภาระภาษีสุทธิได้ทันที
                   </p>
                 </div>
-
                 <div class="inline-flex rounded-xl p-1 bg-slate-100 dark:bg-[#0c1018] border border-slate-200 dark:border-[#252e42]">
                   ${[
                     { id: 'auto', label: 'อัตโนมัติ (แนะนำ)' },
@@ -993,7 +1081,7 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div class="lg:col-span-6 rounded-2xl bg-white dark:bg-[#131824] border border-slate-200 dark:border-[#232b3e] p-4 sm:p-5 space-y-3">
                 <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  ส่วนที่ ④ ผลสรุปสุดท้ายประจำปีภาษี 2569
+                  ส่วนที่ ④ ผลสรุปสุดท้ายประจำปีภาษี ${beYear}
                 </h2>
                 <div class="grid grid-cols-2 gap-3 text-xs sm:text-sm tabular-nums">
                   <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0e121b] border border-slate-200/70 dark:border-[#20283a]">
@@ -1011,7 +1099,7 @@
                   <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0e121b] border border-slate-200/70 dark:border-[#20283a]">
                     <div class="text-slate-500 dark:text-slate-400 text-xs">ขั้นภาษีสูงสุด / เฉลี่ยต่อเดือน</div>
                     <div class="font-bold text-base text-slate-900 dark:text-white mt-0.5">
-                      ${formatPct(tax.activeMarginalRate * 100, 0)} • ${formatBaht(tax.avgMonthlyTax)}
+                      ${formatPct(tax.activeMarginalRate * 100, 0)} / ${formatBaht(tax.avgMonthlyTax)}
                     </div>
                   </div>
                 </div>
@@ -1049,11 +1137,15 @@
       }
 
       function renderIncomeTab(tax) {
+        const adYear = yearState.activeYear;
+        const beYear = toBuddhistYear(adYear);
         const editingItem = appState.editingIncomeId
           ? appState.incomes.find(i => i.id === appState.editingIncomeId) || null
           : null;
 
-        const filtered = appState.incomes.filter(item => {
+        const yearIncomes = appState.incomes.filter(item => isItemInYear(item.date, adYear));
+
+        const filtered = yearIncomes.filter(item => {
           const m = getMonthFromDate(item.date);
           if (appState.filters.incomeMonth !== 'ALL' && String(m) !== appState.filters.incomeMonth) {
             return false;
@@ -1080,10 +1172,10 @@
               <div class="flex items-center justify-between gap-2 mb-4">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ${editingItem ? '✏️ แก้ไขรายการเงินได้' : '➕ เพิ่มรายการเงินได้ใหม่ (ปีภาษี 2569)'}
+                    ${editingItem ? '✏️ แก้ไขรายการเงินได้' : `➕ เพิ่มรายการเงินได้ใหม่ (ปีภาษี ${beYear})`}
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
-                    รองรับทุกหมวดเงินได้เหมือนในชีต Guide ชีทภาษีและบริหารเงิน (เช่น กองทัพบก เงินเดือน/เบี้ยเลี้ยง, หุ้น US, เงินปันผล)
+                    รองรับทุกหมวดเงินได้เหมือนในชีท Guide ชีทภาษีและบริหารเงิน (เช่น กองทัพบก เงินเดือน/เบี้ยเลี้ยง, หุ้น US, เงินปันผล)
                   </p>
                 </div>
                 ${editingItem ? `
@@ -1098,7 +1190,7 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">วันที่</label>
                   <input type="date" name="date" required
-                    value="${editingItem ? editingItem.date : '2026-05-25'}"
+                    value="${editingItem ? editingItem.date : `${adYear}-05-25`}"
                     class="w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white" />
                 </div>
 
@@ -1156,24 +1248,21 @@
               <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-[#232b3e] flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    รายการเงินได้ทั้งหมด (${filtered.length} รายการ)
+                    รายการเงินได้ทั้งหมด ปี ${beYear} (${filtered.length} รายการ)
                   </h3>
                   <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     ยอดรวมที่แสดง: ${formatBaht(filteredSum)} • ภาษีหัก ณ ที่จ่าย: ${formatBaht(filteredWithheld)} • รวมทั้งปี: ${formatBaht(tax.totalGrossIncome)}
                   </p>
                 </div>
-
                 <div class="flex flex-wrap items-center gap-2">
                   <input type="text" id="incomeSearchInput" placeholder="ค้นหาแหล่งที่มา/หมายเหตุ..."
                     value="${appState.filters.incomeSearch}"
                     class="px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white" />
-
                   <select id="incomeMonthFilter"
                     class="px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white">
                     <option value="ALL">ทุกเดือน</option>
                     ${THAI_MONTHS.map(m => `<option value="${m.idx}" ${appState.filters.incomeMonth === String(m.idx) ? 'selected' : ''}>${m.full}</option>`).join('')}
                   </select>
-
                   <select id="incomeTypeFilter"
                     class="px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white">
                     <option value="ALL">ทุกประเภทเงินได้</option>
@@ -1198,7 +1287,7 @@
                     ${filtered.length === 0 ? `
                       <tr>
                         <td colspan="6" class="py-8 text-center text-slate-500 dark:text-slate-400">
-                          ไม่พบรายการเงินได้ตามเงื่อนไขที่เลือก
+                          ไม่พบรายการเงินได้ในปี ${beYear} ตามเงื่อนไขที่เลือก
                         </td>
                       </tr>
                     ` : filtered.map(item => {
@@ -1239,6 +1328,7 @@
       }
 
       function renderDeductionsTab(tax) {
+        const beYear = toBuddhistYear(yearState.activeYear);
         const fields = [
           { key: 'personal', label: 'ค่าลดหย่อนส่วนตัว', hint: 'ค่าเริ่มต้น 60,000 บาท' },
           { key: 'spouse', label: 'ค่าลดหย่อนคู่สมรส (ไม่มีเงินได้)', hint: 'สูงสุด 60,000 บาท' },
@@ -1262,7 +1352,7 @@
               <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ③ ค่าลดหย่อนภาษีประจำปี พ.ศ. 2569
+                    ③ ค่าลดหย่อนภาษีประจำปี พ.ศ. ${beYear}
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
                     ช่องสีฟ้า/เน้นขอบคือช่องกรอกข้อมูล (เปลี่ยนค่าได้ทันที) ส่วนยอดรวมจะคำนวณอัตโนมัติและเชื่อมกับหน้าสรุปภาษี
@@ -1294,9 +1384,9 @@
       }
 
       function renderBudgetTab(cash) {
+        const beYear = toBuddhistYear(yearState.activeYear);
         const targets = appState.budgetTargets;
         const targetSum = (Number(targets.savePct) || 0) + (Number(targets.spendPct) || 0) + (Number(targets.investPct) || 0);
-
         const actualSavePct = cash.yearIncome > 0 ? (cash.yearSave / cash.yearIncome) * 100 : 0;
         const actualSpendPct = cash.yearIncome > 0 ? (cash.yearSpend / cash.yearIncome) * 100 : 0;
         const actualInvestPct = cash.yearIncome > 0 ? (cash.yearInvest / cash.yearIncome) * 100 : 0;
@@ -1325,7 +1415,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ④ งบรายเดือน — สัดส่วนเป้าหมาย เก็บ / ใช้ / ลงทุน <span data-year-badge>(ปี 2569)</span>
+                    ④ งบรายเดือน – สัดส่วนเป้าหมาย เก็บ / ใช้ / ลงทุน <span data-year-badge>(ปี ${beYear})</span>
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
                     ดึงรายรับจากแท็บ บันทึกเงินได้ และยอดใช้/เก็บ/ลงทุนจริงจากแท็บ บันทึกรายจ่าย โดยอัตโนมัติ
@@ -1342,7 +1432,7 @@
 
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0e121b] border border-slate-200 dark:border-[#232b3e]">
-                  <label class="block text-xs font-semibold text-sky-600 dark:text-sky-400 mb-1">เป้าหมาย “เก็บ/ออม” (%)</label>
+                  <label class="block text-xs font-semibold text-sky-600 dark:text-sky-400 mb-1">เป้าหมาย "เก็บ/ออม" (%)</label>
                   <input type="number" min="0" max="100" step="1" data-budget-key="savePct"
                     value="${targets.savePct}"
                     class="budget-target-input w-full px-3 py-1.5 rounded-lg text-sm font-bold tabular-nums bg-white dark:bg-[#151c2c] border border-slate-300 dark:border-[#2e3a54]" />
@@ -1352,7 +1442,7 @@
                 </div>
 
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0e121b] border border-slate-200 dark:border-[#232b3e]">
-                  <label class="block text-xs font-semibold text-amber-600 dark:text-amber-400 mb-1">เป้าหมาย “ใช้จ่าย” (%)</label>
+                  <label class="block text-xs font-semibold text-amber-600 dark:text-amber-400 mb-1">เป้าหมาย "ใช้จ่าย" (%)</label>
                   <input type="number" min="0" max="100" step="1" data-budget-key="spendPct"
                     value="${targets.spendPct}"
                     class="budget-target-input w-full px-3 py-1.5 rounded-lg text-sm font-bold tabular-nums bg-white dark:bg-[#151c2c] border border-slate-300 dark:border-[#2e3a54]" />
@@ -1362,7 +1452,7 @@
                 </div>
 
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#0e121b] border border-slate-200 dark:border-[#232b3e]">
-                  <label class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">เป้าหมาย “ลงทุน” (%)</label>
+                  <label class="block text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">เป้าหมาย "ลงทุน" (%)</label>
                   <input type="number" min="0" max="100" step="1" data-budget-key="investPct"
                     value="${targets.investPct}"
                     class="budget-target-input w-full px-3 py-1.5 rounded-lg text-sm font-bold tabular-nums bg-white dark:bg-[#151c2c] border border-slate-300 dark:border-[#2e3a54]" />
@@ -1394,8 +1484,8 @@
             <!-- 12-Month Breakdown Table -->
             <div class="rounded-2xl bg-white dark:bg-[#131824] border border-slate-200 dark:border-[#232b3e] overflow-hidden">
               <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-[#232b3e] flex items-center justify-between">
-                <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  ตารางสรุปรายรับ–รายจ่ายรายเดือน (ม.ค. – ธ.ค. 2569)
+                <h3 data-monthly-table-title class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                  ตารางสรุปรายรับ-รายจ่ายรายเดือน (ม.ค. - ธ.ค. ${beYear})
                 </h3>
                 <button type="button" data-action="switch-tab" data-tab="expenses"
                   class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 transition cursor-pointer">
@@ -1417,7 +1507,7 @@
                   <tbody>${monthRows}</tbody>
                   <tfoot>
                     <tr class="bg-slate-50 dark:bg-[#0e121b] font-bold text-xs sm:text-sm tabular-nums text-slate-900 dark:text-white">
-                      <td class="py-3 px-3">รวมทั้งปี 2569</td>
+                      <td data-year-total-label class="py-3 px-3">รวมทั้งปี ${beYear}</td>
                       <td class="py-3 px-3 text-right text-emerald-700 dark:text-emerald-400">${formatBaht(cash.yearIncome)}</td>
                       <td class="py-3 px-3 text-right text-amber-600 dark:text-amber-400">${formatBaht(cash.yearSpend)}</td>
                       <td class="py-3 px-3 text-right text-sky-600 dark:text-sky-400">${formatBaht(cash.yearSave)}</td>
@@ -1433,11 +1523,15 @@
       }
 
       function renderExpensesTab(cash) {
+        const adYear = yearState.activeYear;
+        const beYear = toBuddhistYear(adYear);
         const editingExp = appState.editingExpenseId
           ? appState.expenses.find(e => e.id === appState.editingExpenseId) || null
           : null;
 
-        const filtered = appState.expenses.filter(item => {
+        const yearExpenses = appState.expenses.filter(item => isItemInYear(item.date, adYear));
+
+        const filtered = yearExpenses.filter(item => {
           const m = getMonthFromDate(item.date);
           if (appState.filters.expenseMonth !== 'ALL' && String(m) !== appState.filters.expenseMonth) {
             return false;
@@ -1460,10 +1554,10 @@
               <div class="flex items-center justify-between gap-2 mb-4">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ${editingExp ? '✏️ แก้ไขรายการกระแสเงินสดออก' : '➕ บันทึกรายการ ใช้จ่าย / เก็บ / ลงทุน'}
+                    ${editingExp ? '✏️ แก้ไขรายการกระแสเงินสดออก' : `➕ บันทึกรายการใช้จ่าย / เก็บ / ลงทุน (ปี ${beYear})`}
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
-                    ทุกรายการจะเชื่อมต่อไปยังหน้า ④ งบรายเดือน โดยอัตโนมัติ
+                    ทุกรายการจะเชื่อมต่อไปยังหน้า งบรายเดือน โดยอัตโนมัติ
                   </p>
                 </div>
                 ${editingExp ? `
@@ -1478,7 +1572,7 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">วันที่</label>
                   <input type="date" name="date" required
-                    value="${editingExp ? editingExp.date : '2026-05-01'}"
+                    value="${editingExp ? editingExp.date : `${adYear}-05-01`}"
                     class="w-full px-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white" />
                 </div>
 
@@ -1520,20 +1614,18 @@
               <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-[#232b3e] flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ประวัติรายการ (${filtered.length} รายการ)
+                    ประวัติรายการ ปี ${beYear} (${filtered.length} รายการ)
                   </h3>
                   <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     ใช้จ่ายรวม: ${formatBaht(cash.yearSpend)} • เก็บรวม: ${formatBaht(cash.yearSave)} • ลงทุนรวม: ${formatBaht(cash.yearInvest)}
                   </p>
                 </div>
-
                 <div class="flex flex-wrap items-center gap-2">
                   <select id="expenseMonthFilter"
                     class="px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white">
                     <option value="ALL">ทุกเดือน</option>
                     ${THAI_MONTHS.map(m => `<option value="${m.idx}" ${appState.filters.expenseMonth === String(m.idx) ? 'selected' : ''}>${m.full}</option>`).join('')}
                   </select>
-
                   <select id="expenseCategoryFilter"
                     class="px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-[#0c1018] border border-slate-200 dark:border-[#273147] text-slate-900 dark:text-white">
                     <option value="ALL">ทุกหมวดหมู่</option>
@@ -1559,7 +1651,7 @@
                     ${filtered.length === 0 ? `
                       <tr>
                         <td colspan="5" class="py-8 text-center text-slate-500 dark:text-slate-400">
-                          ยังไม่มีรายการในหมวด/เดือนที่เลือก สามารถกรอกรายการด้านบนเพื่อเริ่มบันทึกได้เลย
+                          ยังไม่มีรายการในปี ${beYear} ตามหมวด/เดือนที่เลือก สามารถกรอกรายการด้านบนเพื่อเริ่มบันทึกได้เลย
                         </td>
                       </tr>
                     ` : filtered.map(item => {
@@ -1594,6 +1686,7 @@
       }
 
       function renderSettingsTab() {
+        const beYear = toBuddhistYear(yearState.activeYear);
         const s = appState.settings;
         const bracketEditorRows = s.brackets.map((b, idx) => `
           <tr class="border-b border-slate-100 dark:border-[#1d2434] text-xs sm:text-sm tabular-nums">
@@ -1619,7 +1712,7 @@
                     ⑥ ตั้งค่าเกณฑ์หักค่าใช้จ่าย ภาษีขั้นต่ำ และขั้นบันไดภาษี
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
-                    ปรับแต่งตัวแปรคำนวณภาษีให้สอดคล้องกับเงื่อนไขในปีภาษี พ.ศ. 2569 ได้ตามต้องการ
+                    ปรับแต่งตัวแปรคำนวณภาษีให้สอดคล้องกับเงื่อนไขในปีภาษี พ.ศ. ${beYear} ได้ตามต้องการ
                   </p>
                 </div>
                 <button type="button" data-action="reset-brackets"
@@ -1687,6 +1780,7 @@
         const container = document.getElementById('app');
         if (!container) return;
 
+        const beYear = toBuddhistYear(yearState.activeYear);
         const tax = computeTaxEngine(appState);
         const cash = computeMonthlyCashflow(appState);
 
@@ -1729,15 +1823,27 @@
             ${bodyContent}
           </main>
           <footer class="border-t border-slate-200 dark:border-[#1e2638] bg-white/70 dark:bg-[#080a0f]/80 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-            Guide ชีทภาษีและบริหารเงิน — ปีภาษี พ.ศ. 2569 • เชื่อมต่อลิงก์ระบบกรมสรรพากร (<a href="https://efiling.rd.go.th/rd-efiling-web/authen/ONE" target="_blank" rel="noopener noreferrer" class="underline text-emerald-600 dark:text-emerald-400">D-MyTax / e-Filing</a>)
+            Guide ชีทภาษีและบริหารเงิน • ปีภาษี พ.ศ. ${beYear} • เชื่อมต่อลิงก์ระบบกรมสรรพากร (<a href="https://efiling.rd.go.th/rd-efiling-web/authen/ONE" target="_blank" rel="noopener noreferrer" class="underline text-emerald-600 dark:text-emerald-400">D-MyTax / e-Filing</a>)
           </footer>
           ${toastHtml}
         `;
 
+        renderYearSelector();
         bindEvents();
       }
 
       function bindEvents() {
+        const yearSelectEl = document.getElementById('yearSelect');
+        if (yearSelectEl) {
+          yearSelectEl.addEventListener('change', (e) => {
+            selectYear(e.target.value);
+          });
+        }
+
+        document.querySelectorAll('[data-action="add-next-year"]').forEach(el => {
+          el.addEventListener('click', addNextYear);
+        });
+
         document.querySelectorAll('[data-action="toggle-theme"]').forEach(el => {
           el.addEventListener('click', toggleTheme);
         });
@@ -1762,11 +1868,12 @@
 
         document.querySelectorAll('[data-action="export-json"]').forEach(el => {
           el.addEventListener('click', () => {
+            const beYear = toBuddhistYear(yearState.activeYear);
             const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'guide-tax-cashflow-2569.json';
+            a.download = `guide-tax-cashflow-${beYear}.json`;
             a.click();
             URL.revokeObjectURL(url);
             showToast('ส่งออกไฟล์ข้อมูล JSON เรียบร้อยแล้ว');
@@ -1793,6 +1900,12 @@
                   incomes: Array.isArray(parsed.incomes) ? parsed.incomes : fresh.incomes,
                   expenses: Array.isArray(parsed.expenses) ? parsed.expenses : fresh.expenses
                 };
+                if (Array.isArray(appState.availableYears) && appState.availableYears.length > 0) {
+                  yearState.years = Array.from(new Set([2026, ...appState.availableYears.map(Number).filter(n => !Number.isNaN(n))])).sort((a, b) => a - b);
+                }
+                if (appState.selectedYear && yearState.years.includes(Number(appState.selectedYear))) {
+                  yearState.activeYear = Number(appState.selectedYear);
+                }
                 saveState();
                 renderApp();
                 showToast('นำเข้าข้อมูล JSON สำเร็จแล้ว');
@@ -1806,6 +1919,8 @@
 
         document.querySelectorAll('[data-action="reset-baseline"]').forEach(el => {
           el.addEventListener('click', () => {
+            yearState.activeYear = 2026;
+            yearState.years = [2026];
             appState = createBaselineState();
             saveState();
             renderApp();
@@ -1821,7 +1936,7 @@
             const fd = new FormData(incomeForm);
             const payload = {
               id: appState.editingIncomeId || ('inc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
-              date: String(fd.get('date') || '2026-01-01'),
+              date: String(fd.get('date') || `${yearState.activeYear}-01-01`),
               category: String(fd.get('category') || 'salary'),
               source: String(fd.get('source') || '').trim() || 'ไม่ระบุแหล่งที่มา',
               amount: Math.max(0, Number(fd.get('amount')) || 0),
@@ -1926,7 +2041,7 @@
             const fd = new FormData(expenseForm);
             const payload = {
               id: appState.editingExpenseId || ('exp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
-              date: String(fd.get('date') || '2026-01-01'),
+              date: String(fd.get('date') || `${yearState.activeYear}-01-01`),
               type: String(fd.get('type') || 'spend'),
               title: String(fd.get('title') || '').trim() || 'รายการทั่วไป',
               amount: Math.max(0, Number(fd.get('amount')) || 0)
@@ -2032,93 +2147,15 @@
           });
         });
       }
-      const yearState = {
-      activeYear: 2026,
-      years: [2026]
-    };
 
-    function toBuddhistYear(adYear) {
-      return Number(adYear) + 543;
-    }
+      window.addNextYear = addNextYear;
+      window.selectYear = selectYear;
+      window.renderYearSelector = renderYearSelector;
 
-    function addNextYear() {
-      const nextYear = Math.max(...yearState.years) + 1;
-      if (!yearState.years.includes(nextYear)) {
-        yearState.years.push(nextYear);
-      }
-      yearState.activeYear = nextYear;
-      if (typeof appState === 'object' && appState !== null) {
-        appState.selectedYear = nextYear;
-        if (typeof saveState === 'function') saveState();
-      }
-      renderYearSelector();
-      if (typeof renderApp === 'function') {
-        try { renderApp(); } catch (e) { console.error(e); }
-        renderYearSelector();
-      }
-    }
-      
-    function selectYear(year) {
-      const numYear = Number(year);
-      if (!yearState.years.includes(numYear)) return;
-      yearState.activeYear = numYear;
-      if (typeof appState === 'object' && appState !== null) {
-        appState.selectedYear = numYear;
-      }
-      renderYearSelector();
-      if (typeof renderApp === 'function') renderApp();
-    }
-
-    function renderYearSelector() {
-      const adYear = yearState.activeYear;
-      const beYear = toBuddhistYear(adYear);
-
-      const selectEl = document.getElementById('yearSelect');
-      if (selectEl) {
-        selectEl.innerHTML = yearState.years
-          .map(y => `<option value="${y}" ${y === adYear ? 'selected' : ''}>${y} (พ.ศ. ${toBuddhistYear(y)})</option>`)
-          .join('');
-      }
-
-document.querySelectorAll('[data-year-badge]').forEach(el => {
-  el.textContent = `(ปี ${beYear})`;
-});
-
-      document.querySelectorAll('[data-monthly-table-title]').forEach(el => {
-        el.textContent = `ตารางสรุปรายรับ-รายจ่ายรายเดือน (ม.ค. – ธ.ค. ${beYear})`;
+      window.addEventListener('DOMContentLoaded', () => {
+        initTheme();
+        renderApp();
       });
-
-      document.querySelectorAll('[data-year-total-label]').forEach(el => {
-        el.textContent = `รวมทั้งปี ${beYear}`;
-      });
-    }
-
-    function isItemInYear(itemDate, targetYear = yearState.activeYear) {
-      if (!itemDate) return Number(targetYear) === 2026;
-      const str = String(itemDate).trim();
-
-      const isoMatch = str.match(/^(\d{4})[-/]\d{1,2}[-/]\d{1,2}/);
-      if (isoMatch) return Number(isoMatch[1]) === Number(targetYear);
-
-      const dmyMatch = str.match(/\d{1,2}[-/]\d{1,2}[-/](\d{4})/);
-      if (dmyMatch) {
-        const y = Number(dmyMatch[1]);
-        const normalizedAd = y > 2400 ? y - 543 : y;
-        return normalizedAd === Number(targetYear);
-      }
-
-      return Number(targetYear) === 2026;
-    }
-
-    window.addNextYear = addNextYear;
-    window.selectYear = selectYear;
-    window.renderYearSelector = renderYearSelector;
-    window.addEventListener('DOMContentLoaded', () => {
-  initTheme();
-  renderApp();
-  renderYearSelector();
-});
-
     })();
   </script>
 </body>
