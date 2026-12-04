@@ -2043,15 +2043,21 @@
 
     function addNextYear() {
       const nextYear = Math.max(...yearState.years) + 1;
-      yearState.years.push(nextYear);
+      if (!yearState.years.includes(nextYear)) {
+        yearState.years.push(nextYear);
+      }
       yearState.activeYear = nextYear;
       if (typeof appState === 'object' && appState !== null) {
         appState.selectedYear = nextYear;
+        if (typeof saveState === 'function') saveState();
       }
       renderYearSelector();
-      if (typeof renderApp === 'function') renderApp();
+      if (typeof renderApp === 'function') {
+        try { renderApp(); } catch (e) { console.error(e); }
+        renderYearSelector();
+      }
     }
-
+      
     function selectYear(year) {
       const numYear = Number(year);
       if (!yearState.years.includes(numYear)) return;
@@ -2105,15 +2111,11 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      initTheme();
-      renderYearSelector();
-      renderApp();
-    });
+  initTheme();
+  renderApp();
+  renderYearSelector();
+});
 
-      window.addEventListener('DOMContentLoaded', () => {
-        initTheme();
-        renderApp();
-      });
     })();
   </script>
 </body>
