@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Guide ชีทภาษีและบริหารเงิน - ปีภาษี พ.ศ. 2569</title>
+  <title>Your Money • ภาษีและบริหารเงิน - ปีภาษี พ.ศ. 2569</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -137,7 +137,7 @@
               source: 'กองทัพบก',
               amount: 14790.00,
               withheld: 0.00,
-              note: 'ข้อมูลเริ่มต้นจากชีท Guide ชีทภาษีและบริหารเงิน (ม.ค. 2569)'
+              note: 'ข้อมูลเริ่มต้นจากชีท Your Money • ภาษีและบริหารเงิน (ม.ค. 2569)'
             },
             {
               id: 'inc-base-2',
@@ -146,7 +146,7 @@
               source: 'กองทัพบก',
               amount: 24529.00,
               withheld: 0.00,
-              note: 'ข้อมูลเริ่มต้นจากชีท Guide ชีทภาษีและบริหารเงิน (ก.พ. 2569)'
+              note: 'ข้อมูลเริ่มต้นจากชีท Your Money • ภาษีและบริหารเงิน (ก.พ. 2569)'
             },
             {
               id: 'inc-base-3',
@@ -155,7 +155,7 @@
               source: 'กองทัพบก',
               amount: 24529.50,
               withheld: 0.00,
-              note: 'ข้อมูลเริ่มต้นจากชีท Guide ชีทภาษีและบริหารเงิน (มี.ค. 2569)'
+              note: 'ข้อมูลเริ่มต้นจากชีท Your Money • ภาษีและบริหารเงิน (มี.ค. 2569)'
             },
             {
               id: 'inc-base-4',
@@ -164,7 +164,7 @@
               source: 'กองทัพบก',
               amount: 24529.50,
               withheld: 0.00,
-              note: 'ข้อมูลเริ่มต้นจากชีท Guide ชีทภาษีและบริหารเงิน (เม.ย. 2569)'
+              note: 'ข้อมูลเริ่มต้นจากชีท Your Money • ภาษีและบริหารเงิน (เม.ย. 2569)'
             }
           ],
           deductions: {
@@ -336,7 +336,7 @@
         const adYear = yearState.activeYear;
         const beYear = toBuddhistYear(adYear);
 
-        document.title = `Guide ชีทภาษีและบริหารเงิน - ปีภาษี พ.ศ. ${beYear}`;
+        document.title = `Your Money • ภาษีและบริหารเงิน - ปีภาษี พ.ศ. ${beYear}`;
 
         const selectEl = document.getElementById('yearSelect');
         if (selectEl) {
@@ -676,7 +676,7 @@
                   <div class="min-w-0">
                     <div class="flex items-center gap-2 flex-wrap">
                       <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                        Guide ชีทภาษีและบริหารเงิน
+                        Your Money • ภาษีและบริหารเงิน
                       </h1>
                       <span data-year-header-badge class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                         ปีภาษี พ.ศ. ${beYear}
@@ -1175,7 +1175,7 @@
                     ${editingItem ? '✏️ แก้ไขรายการเงินได้' : `➕ เพิ่มรายการเงินได้ใหม่ (ปีภาษี ${beYear})`}
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
-                    รองรับทุกหมวดเงินได้เหมือนในชีท Guide ชีทภาษีและบริหารเงิน (เช่น กองทัพบก เงินเดือน/เบี้ยเลี้ยง, หุ้น US, เงินปันผล)
+                    รองรับทุกหมวดเงินได้เหมือนในชีท Your Money • ภาษีและบริหารเงิน (เช่น กองทัพบก เงินเดือน/เบี้ยเลี้ยง, หุ้น US, เงินปันผล)
                   </p>
                 </div>
                 ${editingItem ? `
@@ -1823,7 +1823,7 @@
             ${bodyContent}
           </main>
           <footer class="border-t border-slate-200 dark:border-[#1e2638] bg-white/70 dark:bg-[#080a0f]/80 py-4 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
-            Guide ชีทภาษีและบริหารเงิน • ปีภาษี พ.ศ. ${beYear} • เชื่อมต่อลิงก์ระบบกรมสรรพากร (<a href="https://efiling.rd.go.th/rd-efiling-web/authen/ONE" target="_blank" rel="noopener noreferrer" class="underline text-emerald-600 dark:text-emerald-400">D-MyTax / e-Filing</a>)
+            Your Money • ภาษีและบริหารเงิน • ปีภาษี พ.ศ. ${beYear} • เชื่อมต่อลิงก์ระบบกรมสรรพากร (<a href="https://efiling.rd.go.th/rd-efiling-web/authen/ONE" target="_blank" rel="noopener noreferrer" class="underline text-emerald-600 dark:text-emerald-400">D-MyTax / e-Filing</a>)
           </footer>
           ${toastHtml}
         `;
