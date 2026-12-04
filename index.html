@@ -2080,7 +2080,7 @@
           .join('');
       }
 
-      document.querySelectorAll('[data-year-badge]').forEach(el => {
+document.querySelectorAll('[data-year-badge]').forEach(el => {
   el.textContent = `(ปี ${beYear})`;
 });
 
@@ -2110,6 +2110,9 @@
       return Number(targetYear) === 2026;
     }
 
+    window.addNextYear = addNextYear;
+    window.selectYear = selectYear;
+    window.renderYearSelector = renderYearSelector;
     window.addEventListener('DOMContentLoaded', () => {
   initTheme();
   renderApp();
