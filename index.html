@@ -2158,5 +2158,161 @@
       });
     })();
   </script>
+  <script>
+(function () {
+  function getTaxFilingAlert(adYear, now = new Date()) {
+    const yearNum = Number(adYear) || 2026;
+    const beYear = yearNum + 543;
+    const filingYearAd = yearNum + 1;
+    const filingYearBe = beYear + 1;
+
+    const filingStart = new Date(filingYearAd, 0, 1, 0, 0, 0);
+    const urgentStart = new Date(filingYearAd, 2, 25, 0, 0, 0);
+    const filingEnd = new Date(filingYearAd, 3, 8, 23, 59, 59);
+    const daysLeft = Math.ceil((filingEnd - now) / (1000 * 60 * 60 * 24));
+
+    if (now > filingEnd) {
+      return {
+        level: 'archived',
+        badge: `พ้นกำหนดยื่นหลัก (${filingYearBe})`,
+        headline: `รอบยื่นภาษีเงินได้ประจำปี พ.ศ. ${beYear} สิ้นสุดช่วงต้นเดือนเม.ย. ${filingYearBe} แล้ว`,
+        detail: `หากยังไม่ได้ยื่นหรือต้องการยื่นเพิ่มเติม/แก้ไข สามารถตรวจสอบข้อมูลและดำเนินการผ่านระบบออนไลน์ของกรมสรรพากรได้`,
+        bannerClass: 'border-slate-400/40 bg-slate-500/10 dark:bg-slate-800/60',
+        badgeClass: 'bg-slate-500/20 text-slate-700 dark:text-slate-300',
+        textClass: 'text-slate-700 dark:text-slate-200'
+      };
+    }
+
+    if (now >= urgentStart && now <= filingEnd) {
+      return {
+        level: 'urgent',
+        badge: `โค้งสุดท้าย • เหลืออีก ${Math.max(0, daysLeft)} วัน`,
+        headline: `ใกล้ปิดรับยื่นภาษีปี พ.ศ. ${beYear} แล้ว! ยื่นออนไลน์ได้ถึงวันที่ 8 เม.ย. ${filingYearBe}`,
+        detail: `ตรวจสอบเงินได้ ค่าลดหย่อน และยอดชำระเพิ่ม/ขอคืนให้เรียบร้อย แล้วกดยื่นผ่าน D-MyTax / e-Filing ทันที`,
+        bannerClass: 'border-rose-500/50 bg-rose-500/10 dark:bg-rose-950/35',
+        badgeClass: 'bg-rose-600 text-white',
+        textClass: 'text-rose-700 dark:text-rose-300'
+      };
+    }
+
+    if (now >= filingStart && now < urgentStart) {
+      return {
+        level: 'active',
+        badge: `เปิดฤดูยื่น • เหลืออีก ${daysLeft} วัน`,
+        headline: `เข้าสู่ช่วงยื่นภาษีประจำปี พ.ศ. ${beYear} (ยื่นออนไลน์ 1 ม.ค. – 8 เม.ย. ${filingYearBe})`,
+        detail: `ตัวเลขสรุปด้านล่างพร้อมสำหรับใช้ตรวจทานและยื่นแบบออนไลน์กับกรมสรรพากรแล้ว`,
+        bannerClass: 'border-amber-500/45 bg-amber-500/10 dark:bg-amber-950/30',
+        badgeClass: 'bg-amber-500/20 text-amber-800 dark:text-amber-300',
+        textClass: 'text-amber-700 dark:text-amber-300'
+      };
+    }
+
+    return {
+      level: 'upcoming',
+      badge: `เตรียมข้อมูล • รอบยื่นต้นปี ${filingYearBe}`,
+      headline: `ปีภาษี พ.ศ. ${beYear} — กำหนดยื่นแบบออนไลน์ช่วง 1 ม.ค. ถึง 8 เม.ย. ${filingYearBe}`,
+      detail: `ทยอยบันทึกรายได้ ภาษีหัก ณ ที่จ่าย และค่าลดหย่อนให้ครบถ้วน เพื่อใช้ยื่นต้นปีหน้า`,
+      bannerClass: 'border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/10',
+      badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+      textClass: 'text-emerald-700 dark:text-emerald-400'
+    };
+  }
+
+  // ดึงปี ค.ศ. ปัจจุบันจาก select บนหน้าเว็บ (เช่น "2026 (พ.ศ. 2569)" -> 2026)
+  function getCurrentSelectedYear() {
+    const selectEl = document.querySelector('select');
+    if (!selectEl) return 2026;
+    const match = String(selectEl.value || selectEl.selectedOptions?.[0]?.textContent || '').match(/\b(20\d{2})\b/);
+    return match ? Number(match[1]) : 2026;
+  }
+
+  // ค้นหากล่องแบนเนอร์ "ช่องทางยื่นแบบและตรวจสอบข้อมูลกับกรมสรรพากร"
+  function findFilingBanner() {
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, div, p, span'));
+    const titleEl = headings.find((el) =>
+      el.children.length === 0 &&
+      el.textContent &&
+      el.textContent.includes('ช่องทางยื่นแบบและตรวจสอบข้อมูลกับกรมสรรพากร')
+    );
+    if (!titleEl) return null;
+    // ไต่ขึ้นไปหากล่องการ์ดแบนเนอร์ที่มีปุ่มยื่นแบบอยู่ข้างใน
+    let box = titleEl.parentElement;
+    while (box && box !== document.body) {
+      if (box.textContent && box.textContent.includes('ยื่นแบบออนไลน์') && box.offsetHeight > 60 && box.offsetHeight < 360) {
+        return box;
+      }
+      box = box.parentElement;
+    }
+    return titleEl.parentElement;
+  }
+
+  function renderTaxFilingAlert() {
+    const banner = findFilingBanner();
+    if (!banner) return;
+
+    const info = getTaxFilingAlert(getCurrentSelectedYear());
+    let alertBox = banner.querySelector('[data-tax-filing-alert]');
+
+    if (!alertBox) {
+      alertBox = document.createElement('div');
+      alertBox.setAttribute('data-tax-filing-alert', 'true');
+      alertBox.className = 'mt-3 rounded-xl border px-3.5 py-2.5 transition-colors';
+      alertBox.innerHTML = `
+        <div class="flex flex-wrap items-center gap-2">
+          <span data-alert-badge class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"></span>
+          <span data-alert-headline class="text-sm font-semibold"></span>
+        </div>
+        <p data-alert-detail class="mt-1 text-xs opacity-90"></p>
+      `;
+      // แทรกไว้ก่อนแถวปุ่มกดด้านล่างของแบนเนอร์
+      const actionBtn = Array.from(banner.querySelectorAll('a, button')).find((el) =>
+        (el.textContent || '').includes('D-MyTax') || (el.textContent || '').includes('e-Filing')
+      );
+      if (actionBtn && actionBtn.parentElement && actionBtn.parentElement !== banner) {
+        banner.insertBefore(alertBox, actionBtn.parentElement);
+      } else {
+        banner.appendChild(alertBox);
+      }
+    }
+
+    alertBox.className = `mt-3 rounded-xl border px-3.5 py-2.5 transition-colors ${info.bannerClass}`;
+    const badgeEl = alertBox.querySelector('[data-alert-badge]');
+    const headlineEl = alertBox.querySelector('[data-alert-headline]');
+    const detailEl = alertBox.querySelector('[data-alert-detail]');
+
+    if (badgeEl) {
+      badgeEl.className = `inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${info.badgeClass}`;
+      badgeEl.textContent = info.badge;
+    }
+    if (headlineEl) {
+      headlineEl.className = `text-sm font-semibold ${info.textClass}`;
+      headlineEl.textContent = info.headline;
+    }
+    if (detailEl) {
+      detailEl.className = `mt-1 text-xs ${info.textClass}`;
+      detailEl.textContent = info.detail;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', renderTaxFilingAlert);
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.tagName === 'SELECT') {
+      setTimeout(renderTaxFilingAlert, 50);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('button, a');
+    if (!target) return;
+    const txt = target.textContent || '';
+    if (txt.includes('สรุปภาษี') || txt.includes('เพิ่มปี') || txt.includes('รีเซ็ต')) {
+      setTimeout(renderTaxFilingAlert, 80);
+    }
+  });
+
+  // เผื่อโค้ดหลักเรนเดอร์หน้าเสร็จหลัง DOMContentLoaded
+  setTimeout(renderTaxFilingAlert, 200);
+})();
+    
+</script>
 </body>
 </html>
