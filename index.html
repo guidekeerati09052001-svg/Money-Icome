@@ -625,6 +625,16 @@
                 </div>
               </div>
 
+<div class="inline-flex items-center gap-1.5">
+  <select id="yearSelect" onchange="selectYear(this.value)"
+    class="px-2.5 py-1 rounded-lg text-xs font-semibold border bg-transparent">
+    <option value="2026">2026 (พ.ศ. 2569)</option>
+  </select>
+  <button type="button" onclick="addNextYear()"
+    class="px-2.5 py-1 rounded-lg text-xs font-semibold border">
+    + เพิ่มปี
+  </button>
+</div>
               <nav class="flex items-center gap-1.5 mt-3 overflow-x-auto no-scrollbar pb-0.5" aria-label="เมนูหลัก">
                 ${[
                   { id: 'summary', label: '① สรุปภาษี', badge: tax.activeNetDueOrRefund < 0 ? 'ขอคืน' : null },
@@ -1315,7 +1325,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    ④ งบรายเดือน — สัดส่วนเป้าหมาย เก็บ / ใช้ / ลงทุน (ปี 2569)
+                    ④ งบรายเดือน — สัดส่วนเป้าหมาย เก็บ / ใช้ / ลงทุน <span data-year-badge>(ปี 2569)</span>
                   </h2>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
                     ดึงรายรับจากแท็บ บันทึกเงินได้ และยอดใช้/เก็บ/ลงทุนจริงจากแท็บ บันทึกรายจ่าย โดยอัตโนมัติ
@@ -2022,6 +2032,83 @@
           });
         });
       }
+      const yearState = {
+      activeYear: 2026,
+      years: [2026]
+    };
+
+    function toBuddhistYear(adYear) {
+      return Number(adYear) + 543;
+    }
+
+    function addNextYear() {
+      const nextYear = Math.max(...yearState.years) + 1;
+      yearState.years.push(nextYear);
+      yearState.activeYear = nextYear;
+      if (typeof appState === 'object' && appState !== null) {
+        appState.selectedYear = nextYear;
+      }
+      renderYearSelector();
+      if (typeof renderApp === 'function') renderApp();
+    }
+
+    function selectYear(year) {
+      const numYear = Number(year);
+      if (!yearState.years.includes(numYear)) return;
+      yearState.activeYear = numYear;
+      if (typeof appState === 'object' && appState !== null) {
+        appState.selectedYear = numYear;
+      }
+      renderYearSelector();
+      if (typeof renderApp === 'function') renderApp();
+    }
+
+    function renderYearSelector() {
+      const adYear = yearState.activeYear;
+      const beYear = toBuddhistYear(adYear);
+
+      const selectEl = document.getElementById('yearSelect');
+      if (selectEl) {
+        selectEl.innerHTML = yearState.years
+          .map(y => `<option value="${y}" ${y === adYear ? 'selected' : ''}>${y} (พ.ศ. ${toBuddhistYear(y)})</option>`)
+          .join('');
+      }
+
+      document.querySelectorAll('[data-year-badge]').forEach(el => {
+  el.textContent = `(ปี ${beYear})`;
+});
+
+      document.querySelectorAll('[data-monthly-table-title]').forEach(el => {
+        el.textContent = `ตารางสรุปรายรับ-รายจ่ายรายเดือน (ม.ค. – ธ.ค. ${beYear})`;
+      });
+
+      document.querySelectorAll('[data-year-total-label]').forEach(el => {
+        el.textContent = `รวมทั้งปี ${beYear}`;
+      });
+    }
+
+    function isItemInYear(itemDate, targetYear = yearState.activeYear) {
+      if (!itemDate) return Number(targetYear) === 2026;
+      const str = String(itemDate).trim();
+
+      const isoMatch = str.match(/^(\d{4})[-/]\d{1,2}[-/]\d{1,2}/);
+      if (isoMatch) return Number(isoMatch[1]) === Number(targetYear);
+
+      const dmyMatch = str.match(/\d{1,2}[-/]\d{1,2}[-/](\d{4})/);
+      if (dmyMatch) {
+        const y = Number(dmyMatch[1]);
+        const normalizedAd = y > 2400 ? y - 543 : y;
+        return normalizedAd === Number(targetYear);
+      }
+
+      return Number(targetYear) === 2026;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      renderYearSelector();
+      renderApp();
+    });
 
       window.addEventListener('DOMContentLoaded', () => {
         initTheme();
