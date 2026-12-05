@@ -2728,10 +2728,17 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
-
 <script>
 (function () {
   const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
+
+  let hiddenHolder = document.getElementById('utilityHiddenHolder');
+  if (!hiddenHolder) {
+    hiddenHolder = document.createElement('div');
+    hiddenHolder.id = 'utilityHiddenHolder';
+    hiddenHolder.style.display = 'none';
+    document.body.appendChild(hiddenHolder);
+  }
 
   function getCleanText(el) {
     return (el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -2743,17 +2750,15 @@ if ('serviceWorker' in navigator) {
 
     TARGET_LABELS.forEach((label) => {
       const match = candidates.find((el) => {
-        if (el.closest('#utilityHamburgerWrap')) return false;
-        const text = getCleanText(el);
-        const matchesText = text === label || (label === 'Import' && /\bimport\b/i.test(text));
-        if (!matchesText) return false;
-
-        // ถ้าเป็น button ที่อยู่ข้างใน label ให้ย้ายตัว label แทนเพื่อไม่ให้ input file แยกขาด
-        const parentLabel = el.closest('label');
-        if (parentLabel && !parentLabel.closest('#utilityHamburgerWrap')) {
-          return true;
+        if (
+          el.closest('#utilityHamburgerBtn') ||
+          el.closest('#utilityHiddenHolder') ||
+          el.closest('#utilityPopoverMenu')
+        ) {
+          return false;
         }
-        return true;
+        const text = getCleanText(el);
+        return text === label || (label === 'Import' && /\bimport\b/i.test(text));
       });
 
       if (match) {
@@ -2770,24 +2775,31 @@ if ('serviceWorker' in navigator) {
     return found;
   }
 
-  function ensureHamburgerStructure() {
-    let wrap = document.getElementById('utilityHamburgerWrap');
-    let toggleBtn = document.getElementById('utilityHamburgerBtn');
-    let menuPanel = document.getElementById('utilityHamburgerMenu');
+  function findAnchorRowElement() {
+    // หาปุ่มที่มีคำว่า โหมดมืด / โหมดสว่าง หรือ + เพิ่มปี เพื่ออิงแถวเดียวกันฝั่งขวา
+    const allEls = Array.from(document.querySelectorAll('button, [role="button"], select'));
+    const rowTrigger = allEls.find((el) => {
+      if (el.id === 'utilityHamburgerBtn') return false;
+      const t = getCleanText(el);
+      return /โหมดมืด|โหมดสว่าง|\+\s*เพิ่มปี/.test(t);
+    });
+    return rowTrigger || null;
+  }
 
-    if (!wrap) {
-      wrap = document.createElement('div');
-      wrap.id = 'utilityHamburgerWrap';
-      wrap.className = 'relative inline-block text-left align-middle';
+  let hamburgerBtn = null;
+  let popoverMenu = null;
 
-      toggleBtn = document.createElement('button');
-      toggleBtn.type = 'button';
-      toggleBtn.id = 'utilityHamburgerBtn';
-      toggleBtn.setAttribute('aria-label', 'เปิดเมนูเครื่องมือเพิ่มเติม');
-      toggleBtn.setAttribute('aria-expanded', 'false');
-      toggleBtn.className =
-        'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-sm transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700';
-      toggleBtn.innerHTML = `
+  function ensureHamburgerAndPopover() {
+    if (!hamburgerBtn) {
+      hamburgerBtn = document.createElement('button');
+      hamburgerBtn.type = 'button';
+      hamburgerBtn.id = 'utilityHamburgerBtn';
+      hamburgerBtn.setAttribute('aria-label', 'เปิดเมนูเครื่องมือเพิ่มเติม');
+      hamburgerBtn.style.position = 'fixed';
+      hamburgerBtn.style.zIndex = '9992';
+      hamburgerBtn.className =
+        'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300/90 bg-white/95 text-slate-700 shadow-sm backdrop-blur transition active:scale-[0.98] hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100 dark:hover:bg-slate-700';
+      hamburgerBtn.innerHTML = `
         <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="3" y1="6" x2="21" y2="6"></line>
           <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -2795,232 +2807,181 @@ if ('serviceWorker' in navigator) {
         </svg>
       `;
 
-      menuPanel = document.createElement('div');
-      menuPanel.id = 'utilityHamburgerMenu';
-      menuPanel.className =
-        'absolute right-0 z-[9990] mt-2 hidden w-56 flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900';
-
-      wrap.appendChild(toggleBtn);
-      wrap.appendChild(menuPanel);
-
-      function setOpen(open) {
-        menuPanel.classList.toggle('hidden', !open);
-        menuPanel.classList.toggle('flex', open);
-        toggleBtn.setAttribute('aria-expanded', String(open));
-      }
-
-      toggleBtn.addEventListener('click', (e) => {
+      hamburgerBtn.addEventListener('click', (e) => {
+        e.preventDefault();
         e.stopPropagation();
-        const isOpen = !menuPanel.classList.contains('hidden');
-        setOpen(!isOpen);
+        togglePopover();
       });
 
-      menuPanel.addEventListener('click', (e) => {
-        const clickedItem = e.target.closest('button, [role="button"], label');
-        if (clickedItem && clickedItem.tagName !== 'LABEL') {
-          setTimeout(() => setOpen(false), 120);
-        }
-      });
+      document.body.appendChild(hamburgerBtn);
+    }
+
+    if (!popoverMenu) {
+      popoverMenu = document.createElement('div');
+      popoverMenu.id = 'utilityPopoverMenu';
+      popoverMenu.style.position = 'fixed';
+      popoverMenu.style.zIndex = '9995';
+      popoverMenu.className =
+        'hidden flex-col gap-2 rounded-2xl border border-slate-200/90 bg-white/98 p-3 shadow-2xl backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/98';
+
+      document.body.appendChild(popoverMenu);
 
       document.addEventListener('click', (e) => {
-        if (!wrap.contains(e.target)) {
-          setOpen(false);
+        if (
+          !popoverMenu.classList.contains('hidden') &&
+          !popoverMenu.contains(e.target) &&
+          !hamburgerBtn.contains(e.target)
+        ) {
+          closePopover();
         }
       });
 
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          setOpen(false);
+        if (e.key === 'Escape') closePopover();
+      });
+
+      window.addEventListener('resize', () => {
+        positionHamburgerButton();
+        if (!popoverMenu.classList.contains('hidden')) {
+          positionPopoverMenu();
         }
       });
-    }
 
-    return { wrap, toggleBtn, menuPanel };
+      window.addEventListener('scroll', () => {
+        positionHamburgerButton();
+        if (!popoverMenu.classList.contains('hidden')) {
+          positionPopoverMenu();
+        }
+      }, { passive: true });
+    }
   }
 
-  function syncButtonsIntoMenu() {
-    const items = findUtilityItems();
-    if (!items.length) return;
+  function positionHamburgerButton() {
+    if (!hamburgerBtn) return;
+    const anchor = findAnchorRowElement();
+    const margin = 14;
+    const btnSize = 40;
 
-    const { wrap, menuPanel } = ensureHamburgerStructure();
-    const anchorParent = items[0].parentElement;
-
-    if (anchorParent && wrap.parentElement !== anchorParent) {
-      anchorParent.appendChild(wrap);
-    } else if (!wrap.parentElement) {
-      document.body.appendChild(wrap);
+    if (anchor) {
+      const rect = anchor.getBoundingClientRect();
+      const topPos = Math.max(8, Math.round(rect.top + (rect.height - btnSize) / 2));
+      const rightPos = Math.max(margin, window.innerWidth - Math.min(window.innerWidth - margin, rect.right + btnSize + 8));
+      hamburgerBtn.style.top = `${topPos}px`;
+      hamburgerBtn.style.right = `${Math.min(margin, rightPos)}px`;
+      hamburgerBtn.style.left = 'auto';
+    } else {
+      hamburgerBtn.style.top = '88px';
+      hamburgerBtn.style.right = `${margin}px`;
+      hamburgerBtn.style.left = 'auto';
     }
-
-    items.forEach((item) => {
-      if (item.parentElement !== menuPanel) {
-        item.classList.add('w-full', 'justify-start', 'text-left');
-        menuPanel.appendChild(item);
-      }
-    });
   }
 
-  window.addEventListener('load', () => {
-    syncButtonsIntoMenu();
-    const observer = new MutationObserver(() => {
-      syncButtonsIntoMenu();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  });
-})();
-</script>
+  function positionPopoverMenu() {
+    if (!hamburgerBtn || !popoverMenu) return;
+    const btnRect = hamburgerBtn.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const menuWidth = Math.min(224, viewportW - 24);
 
-  <script>
-(function () {
-  function upgradeYearSelectToCustomMenu(selectEl) {
-    if (!selectEl || selectEl.dataset.upgradedToCustom === '1') return;
-    selectEl.dataset.upgradedToCustom = '1';
+    // จัดให้อยู่ฝั่งขวาใต้ปุ่ม แต่ไม่ให้ล้นขอบซ้ายหรือขวา
+    let leftPos = btnRect.right - menuWidth;
+    if (leftPos < 12) leftPos = 12;
+    if (leftPos + menuWidth > viewportW - 12) leftPos = viewportW - 12 - menuWidth;
 
-    // ซ่อน select เดิมแต่เก็บไว้ใน DOM เพื่อให้ logic เดิมของเว็บอ่าน/เปลี่ยนค่าได้ตามปกติ
-    selectEl.style.position = 'absolute';
-    selectEl.style.opacity = '0';
-    selectEl.style.pointerEvents = 'none';
-    selectEl.style.width = '1px';
-    selectEl.style.height = '1px';
+    const topPos = Math.min(window.innerHeight - 240, btnRect.bottom + 8);
 
-    const triggerBtn = document.createElement('button');
-    triggerBtn.type = 'button';
-    triggerBtn.className =
-      'inline-flex items-center justify-between gap-2 rounded-xl border border-slate-300/90 bg-white/95 px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur transition active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100';
+    popoverMenu.style.width = `${menuWidth}px`;
+    popoverMenu.style.left = `${Math.round(leftPos)}px`;
+    popoverMenu.style.top = `${Math.max(12, Math.round(topPos))}px`;
+  }
 
-    const labelSpan = document.createElement('span');
-    const chevronSpan = document.createElement('span');
-    chevronSpan.innerHTML = `
-      <svg class="h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
-        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
-      </svg>
-    `;
+  function renderPopoverItems() {
+    if (!popoverMenu) return;
+    popoverMenu.innerHTML = '';
 
-    triggerBtn.appendChild(labelSpan);
-    triggerBtn.appendChild(chevronSpan);
-    selectEl.parentNode.insertBefore(triggerBtn, selectEl.nextSibling);
+    const sourceItems = Array.from(hiddenHolder.children);
+    sourceItems.forEach((origEl) => {
+      const text = getCleanText(origEl);
+      const isReset = /รีเซ็ต/.test(text);
 
-    // สร้าง Overlay + Bottom Sheet / Popover
-    const backdrop = document.createElement('div');
-    backdrop.className =
-      'fixed inset-0 z-[9995] hidden items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-3 sm:p-4 transition-opacity';
+      const itemBtn = document.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.className = isReset
+        ? 'flex w-full items-center justify-between rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 transition'
+        : 'flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800 transition';
 
-    const sheet = document.createElement('div');
-    sheet.className =
-      'w-full max-w-sm rounded-3xl border border-slate-200/80 bg-white p-4 shadow-2xl dark:border-slate-700/80 dark:bg-slate-900';
+      itemBtn.innerHTML = `
+        <span>${text}</span>
+        <span class="text-xs opacity-50">›</span>
+      `;
 
-    const header = document.createElement('div');
-    header.className = 'mb-3 flex items-center justify-between px-1';
-    header.innerHTML = `
-      <div>
-        <div class="text-sm font-bold text-slate-900 dark:text-slate-100">เลือกปีภาษี</div>
-        <div class="text-xs text-slate-500 dark:text-slate-400">สลับดูข้อมูลและคำนวณตามปี</div>
-      </div>
-      <button type="button" data-close-year-sheet class="rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
-        ปิด
-      </button>
-    `;
+      itemBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
 
-    const listEl = document.createElement('div');
-    listEl.className = 'flex flex-col gap-2';
+        const fileInput =
+          origEl.querySelector('input[type="file"]') ||
+          (origEl.nextElementSibling && origEl.nextElementSibling.matches('input[type="file"]')
+            ? origEl.nextElementSibling
+            : null);
 
-    sheet.appendChild(header);
-    sheet.appendChild(listEl);
-    backdrop.appendChild(sheet);
-    document.body.appendChild(backdrop);
+        if (fileInput) {
+          fileInput.click();
+        } else {
+          origEl.click();
+        }
 
-    function refreshUI() {
-      const options = Array.from(selectEl.options);
-      const selectedOpt = options[selectEl.selectedIndex] || options[0];
-      labelSpan.textContent = selectedOpt ? selectedOpt.textContent.trim() : 'เลือกปี';
-
-      listEl.innerHTML = '';
-      options.forEach((opt) => {
-        const isSelected = opt.value === selectEl.value;
-        const itemBtn = document.createElement('button');
-        itemBtn.type = 'button';
-        itemBtn.className = isSelected
-          ? 'flex w-full items-center justify-between rounded-2xl border border-emerald-500/50 bg-emerald-500/10 px-4 py-3 text-left text-sm font-semibold text-emerald-700 dark:text-emerald-300 transition'
-          : 'flex w-full items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800 transition';
-
-        itemBtn.innerHTML = `
-          <span>${opt.textContent.trim()}</span>
-          <span class="flex h-5 w-5 items-center justify-center rounded-full ${
-            isSelected
-              ? 'bg-emerald-600 text-white'
-              : 'border border-slate-300 dark:border-slate-600'
-          }">
-            ${isSelected ? '✓' : ''}
-          </span>
-        `;
-
-        itemBtn.addEventListener('click', () => {
-          selectEl.value = opt.value;
-          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-          selectEl.dispatchEvent(new Event('input', { bubbles: true }));
-          refreshUI();
-          closeSheet();
-        });
-
-        listEl.appendChild(itemBtn);
+        setTimeout(() => {
+          closePopover();
+          syncAll();
+        }, 150);
       });
-    }
 
-    function openSheet() {
-      refreshUI();
-      backdrop.classList.remove('hidden');
-      backdrop.classList.add('flex');
-      const icon = chevronSpan.querySelector('svg');
-      if (icon) icon.classList.add('rotate-180');
-    }
-
-    function closeSheet() {
-      backdrop.classList.add('hidden');
-      backdrop.classList.remove('flex');
-      const icon = chevronSpan.querySelector('svg');
-      if (icon) icon.classList.remove('rotate-180');
-    }
-
-    triggerBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      openSheet();
+      popoverMenu.appendChild(itemBtn);
     });
-
-    backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop || e.target.closest('[data-close-year-sheet]')) {
-        closeSheet();
-      }
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) {
-        closeSheet();
-      }
-    });
-
-    selectEl.addEventListener('change', refreshUI);
-    refreshUI();
   }
 
-  function scanYearSelects() {
-    const selects = Array.from(document.querySelectorAll('select'));
-    selects.forEach((sel) => {
-      const texts = Array.from(sel.options).map((o) => o.textContent || '');
-      const looksLikeYearPicker =
-        texts.some((t) => /พ\.ศ\.|256\d|257\d|202\d/.test(t)) ||
-        /year/i.test(sel.id || '') ||
-        /year/i.test(sel.name || '');
+  function openPopover() {
+    syncAll();
+    renderPopoverItems();
+    popoverMenu.classList.remove('hidden');
+    popoverMenu.classList.add('flex');
+    positionPopoverMenu();
+  }
 
-      if (looksLikeYearPicker) {
-        upgradeYearSelectToCustomMenu(sel);
+  function closePopover() {
+    if (!popoverMenu) return;
+    popoverMenu.classList.add('hidden');
+    popoverMenu.classList.remove('flex');
+  }
+
+  function togglePopover() {
+    if (!popoverMenu) return;
+    if (popoverMenu.classList.contains('hidden')) {
+      openPopover();
+    } else {
+      closePopover();
+    }
+  }
+
+  function syncAll() {
+    ensureHamburgerAndPopover();
+    const items = findUtilityItems();
+    items.forEach((item) => {
+      if (item.parentElement !== hiddenHolder) {
+        hiddenHolder.appendChild(item);
       }
     });
+    positionHamburgerButton();
+    if (popoverMenu && !popoverMenu.classList.contains('hidden')) {
+      renderPopoverItems();
+      positionPopoverMenu();
+    }
   }
 
   window.addEventListener('load', () => {
-    scanYearSelects();
+    syncAll();
     const observer = new MutationObserver(() => {
-      scanYearSelects();
+      syncAll();
     });
     observer.observe(document.body, { childList: true, subtree: true });
   });
