@@ -2869,5 +2869,163 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
+  <script>
+(function () {
+  function upgradeYearSelectToCustomMenu(selectEl) {
+    if (!selectEl || selectEl.dataset.upgradedToCustom === '1') return;
+    selectEl.dataset.upgradedToCustom = '1';
+
+    // ซ่อน select เดิมแต่เก็บไว้ใน DOM เพื่อให้ logic เดิมของเว็บอ่าน/เปลี่ยนค่าได้ตามปกติ
+    selectEl.style.position = 'absolute';
+    selectEl.style.opacity = '0';
+    selectEl.style.pointerEvents = 'none';
+    selectEl.style.width = '1px';
+    selectEl.style.height = '1px';
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    triggerBtn.className =
+      'inline-flex items-center justify-between gap-2 rounded-xl border border-slate-300/90 bg-white/95 px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur transition active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100';
+
+    const labelSpan = document.createElement('span');
+    const chevronSpan = document.createElement('span');
+    chevronSpan.innerHTML = `
+      <svg class="h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+      </svg>
+    `;
+
+    triggerBtn.appendChild(labelSpan);
+    triggerBtn.appendChild(chevronSpan);
+    selectEl.parentNode.insertBefore(triggerBtn, selectEl.nextSibling);
+
+    // สร้าง Overlay + Bottom Sheet / Popover
+    const backdrop = document.createElement('div');
+    backdrop.className =
+      'fixed inset-0 z-[9995] hidden items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[2px] p-3 sm:p-4 transition-opacity';
+
+    const sheet = document.createElement('div');
+    sheet.className =
+      'w-full max-w-sm rounded-3xl border border-slate-200/80 bg-white p-4 shadow-2xl dark:border-slate-700/80 dark:bg-slate-900';
+
+    const header = document.createElement('div');
+    header.className = 'mb-3 flex items-center justify-between px-1';
+    header.innerHTML = `
+      <div>
+        <div class="text-sm font-bold text-slate-900 dark:text-slate-100">เลือกปีภาษี</div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">สลับดูข้อมูลและคำนวณตามปี</div>
+      </div>
+      <button type="button" data-close-year-sheet class="rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">
+        ปิด
+      </button>
+    `;
+
+    const listEl = document.createElement('div');
+    listEl.className = 'flex flex-col gap-2';
+
+    sheet.appendChild(header);
+    sheet.appendChild(listEl);
+    backdrop.appendChild(sheet);
+    document.body.appendChild(backdrop);
+
+    function refreshUI() {
+      const options = Array.from(selectEl.options);
+      const selectedOpt = options[selectEl.selectedIndex] || options[0];
+      labelSpan.textContent = selectedOpt ? selectedOpt.textContent.trim() : 'เลือกปี';
+
+      listEl.innerHTML = '';
+      options.forEach((opt) => {
+        const isSelected = opt.value === selectEl.value;
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = isSelected
+          ? 'flex w-full items-center justify-between rounded-2xl border border-emerald-500/50 bg-emerald-500/10 px-4 py-3 text-left text-sm font-semibold text-emerald-700 dark:text-emerald-300 transition'
+          : 'flex w-full items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-slate-800 transition';
+
+        itemBtn.innerHTML = `
+          <span>${opt.textContent.trim()}</span>
+          <span class="flex h-5 w-5 items-center justify-center rounded-full ${
+            isSelected
+              ? 'bg-emerald-600 text-white'
+              : 'border border-slate-300 dark:border-slate-600'
+          }">
+            ${isSelected ? '✓' : ''}
+          </span>
+        `;
+
+        itemBtn.addEventListener('click', () => {
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+          selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+          refreshUI();
+          closeSheet();
+        });
+
+        listEl.appendChild(itemBtn);
+      });
+    }
+
+    function openSheet() {
+      refreshUI();
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      const icon = chevronSpan.querySelector('svg');
+      if (icon) icon.classList.add('rotate-180');
+    }
+
+    function closeSheet() {
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+      const icon = chevronSpan.querySelector('svg');
+      if (icon) icon.classList.remove('rotate-180');
+    }
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openSheet();
+    });
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop || e.target.closest('[data-close-year-sheet]')) {
+        closeSheet();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !backdrop.classList.contains('hidden')) {
+        closeSheet();
+      }
+    });
+
+    selectEl.addEventListener('change', refreshUI);
+    refreshUI();
+  }
+
+  function scanYearSelects() {
+    const selects = Array.from(document.querySelectorAll('select'));
+    selects.forEach((sel) => {
+      const texts = Array.from(sel.options).map((o) => o.textContent || '');
+      const looksLikeYearPicker =
+        texts.some((t) => /พ\.ศ\.|256\d|257\d|202\d/.test(t)) ||
+        /year/i.test(sel.id || '') ||
+        /year/i.test(sel.name || '');
+
+      if (looksLikeYearPicker) {
+        upgradeYearSelectToCustomMenu(sel);
+      }
+    });
+  }
+
+  window.addEventListener('load', () => {
+    scanYearSelects();
+    const observer = new MutationObserver(() => {
+      scanYearSelects();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+})();
+</script>
+
 </body>
 </html>
