@@ -3770,76 +3770,84 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
-
-  <style>
+<style>
   @media (max-width: 640px) {
-    [data-ym-single-row-tabs="1"] {
-      display: flex !important;
-      flex-wrap: nowrap !important;
-      align-items: stretch !important;
-      justify-content: space-between !important;
+    [data-ym-icon-tabs="1"] {
+      display: grid !important;
+      grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
       width: 100% !important;
       max-width: 100% !important;
+      gap: 4px !important;
+      padding: 4px 2px !important;
       overflow: hidden !important;
-      gap: 3px !important;
-      padding: 2px !important;
       box-sizing: border-box !important;
     }
 
-    [data-ym-single-row-tabs="1"] > button {
-      flex: 1 1 0 !important;
+    [data-ym-icon-tabs="1"] > button.ym-tab-stacked {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: 100% !important;
       min-width: 0 !important;
-      max-width: 16.6667% !important;
-      width: auto !important;
-      padding: 7px 2px !important;
-      font-size: 10px !important;
-      line-height: 1.15 !important;
+      max-width: 100% !important;
+      height: auto !important;
+      padding: 6px 2px !important;
+      gap: 3px !important;
+      border-radius: 12px !important;
+      line-height: 1.1 !important;
       white-space: nowrap !important;
       overflow: hidden !important;
-      text-overflow: ellipsis !important;
-      justify-content: center !important;
-      gap: 2px !important;
       box-sizing: border-box !important;
+      transform: none !important;
+    }
+
+    .ym-tab-sticker {
+      font-size: 15px !important;
+      line-height: 1 !important;
+      display: block !important;
+    }
+
+    .ym-tab-label {
+      font-size: 10px !important;
+      font-weight: 600 !important;
+      line-height: 1.15 !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      display: block !important;
     }
   }
 </style>
 
 <script>
 (function () {
-  const SHORT_MAP = {
-    'สรุปภาษี': 'สรุป',
-    'บันทึกเงินได้': 'เงินได้',
-    'ค่าลดหย่อน': 'ลดหย่อน',
-    'งบรายเดือน': 'รายเดือน',
-    'บันทึกรายจ่าย': 'รายจ่าย',
-    'ตั้งค่า': 'ตั้งค่า'
-  };
+  const TAB_CONFIG = [
+    { match: 'สรุปภาษี', fallbackMatch: 'สรุป', sticker: '📊', label: 'สรุป' },
+    { match: 'บันทึกเงินได้', fallbackMatch: 'เงินได้', sticker: '💰', label: 'เงินได้' },
+    { match: 'ค่าลดหย่อน', fallbackMatch: 'ลดหย่อน', sticker: '🛡️', label: 'ลดหย่อน' },
+    { match: 'งบรายเดือน', fallbackMatch: 'รายเดือน', sticker: '📅', label: 'รายเดือน' },
+    { match: 'บันทึกรายจ่าย', fallbackMatch: 'รายจ่าย', sticker: '🧾', label: 'รายจ่าย' },
+    { match: 'ตั้งค่า', fallbackMatch: 'ตั้งค่า', sticker: '⚙️', label: 'ตั้งค่า' }
+  ];
 
-  function shortenLabelForMobile(btn) {
-    if (!btn.dataset.ymOrigHtml) {
-      btn.dataset.ymOrigHtml = btn.innerHTML;
-    }
-
-    if (window.innerWidth > 640) {
-      btn.innerHTML = btn.dataset.ymOrigHtml;
-      return;
-    }
-
-    const rawText = (btn.textContent || '').replace(/\s+/g, ' ').trim();
-    for (const [fullKey, shortLabel] of Object.entries(SHORT_MAP)) {
-      if (rawText.includes(fullKey)) {
-        const numMatch = rawText.match(/[①②③④⑤⑥]/);
-        const prefix = numMatch ? `${numMatch[0]} ` : '';
-        btn.textContent = `${prefix}${shortLabel}`;
-        break;
-      }
-    }
+  function detectTabConfig(text) {
+    const clean = (text || '').replace(/\s+/g, ' ').trim();
+    return (
+      TAB_CONFIG.find((item) => clean.includes(item.match)) ||
+      TAB_CONFIG.find((item) => clean.includes(item.fallbackMatch)) ||
+      null
+    );
   }
 
-  function applySingleRowTabs() {
-    const tabLabels = Object.keys(SHORT_MAP);
+  function applyStackedMobileTabs() {
+    const isMobile = window.innerWidth <= 640;
     const allButtons = Array.from(document.querySelectorAll('button'));
-    const tabButtons = allButtons.filter((btn) => {
+
+    const matchedButtons = [];
+    const seenConfigs = new Set();
+
+    allButtons.forEach((btn) => {
       if (
         btn.closest('#utilityPopoverMenu') ||
         btn.closest('#utilityHiddenHolder') ||
@@ -3847,34 +3855,70 @@ if ('serviceWorker' in navigator) {
         btn.id === 'utilityHamburgerBtn' ||
         btn.dataset.yearTrigger === '1'
       ) {
-        return false;
+        return;
       }
-      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
-      return tabLabels.some((label) => txt.includes(label));
+
+      if (!btn.dataset.ymOrigHtml) {
+        btn.dataset.ymOrigHtml = btn.innerHTML;
+      }
+
+      const cfg = detectTabConfig(btn.textContent);
+      if (cfg && !seenConfigs.has(cfg.label)) {
+        seenConfigs.add(cfg.label);
+        matchedButtons.push({ btn, cfg });
+      }
     });
 
-    if (tabButtons.length >= 4) {
-      const bar = tabButtons[0].parentElement;
-      if (bar) {
-        bar.dataset.ymSingleRowTabs = '1';
-      }
-      tabButtons.forEach((btn) => {
-        shortenLabelForMobile(btn);
+    if (matchedButtons.length < 4) return;
+
+    const bar = matchedButtons[0].btn.parentElement;
+    if (!bar) return;
+
+    if (!isMobile) {
+      bar.removeAttribute('data-ym-icon-tabs');
+      matchedButtons.forEach(({ btn }) => {
+        btn.classList.remove('ym-tab-stacked');
+        btn.innerHTML = btn.dataset.ymOrigHtml;
       });
+      return;
     }
+
+    bar.setAttribute('data-ym-icon-tabs', '1');
+
+    matchedButtons.forEach(({ btn, cfg }) => {
+      btn.classList.add('ym-tab-stacked');
+      const currentLabel = btn.querySelector('.ym-tab-label');
+      const currentSticker = btn.querySelector('.ym-tab-sticker');
+
+      if (!currentLabel || !currentSticker || currentLabel.textContent !== cfg.label) {
+        btn.innerHTML = `
+          <span class="ym-tab-sticker" aria-hidden="true">${cfg.sticker}</span>
+          <span class="ym-tab-label">${cfg.label}</span>
+        `;
+      }
+    });
+  }
+
+  let rafId = null;
+  function scheduleApply() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      applyStackedMobileTabs();
+    });
   }
 
   window.addEventListener('load', () => {
-    applySingleRowTabs();
-    window.addEventListener('resize', applySingleRowTabs, { passive: true });
-    let timer = null;
+    scheduleApply();
+    window.addEventListener('resize', scheduleApply, { passive: true });
     const observer = new MutationObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(applySingleRowTabs, 60);
+      scheduleApply();
     });
     observer.observe(document.body, { childList: true, subtree: true });
   });
 })();
+</script>
+  
 </script>
 </body>
 </html>
