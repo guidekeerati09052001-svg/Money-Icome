@@ -2748,13 +2748,16 @@ if ('serviceWorker' in navigator) {
   function findUtilityItems() {
     const candidates = Array.from(document.querySelectorAll('button, [role="button"], label'));
     const found = [];
+    const seenTexts = new Set();
 
     TARGET_LABELS.forEach((label) => {
       const match = candidates.find((el) => {
         if (
           el.closest('#utilityHamburgerBtn') ||
           el.closest('#utilityHiddenHolder') ||
-          el.closest('#utilityPopoverMenu')
+          el.closest('#utilityPopoverMenu') ||
+          el.closest('[data-year-popover-menu="1"]') ||
+          el.dataset.yearTrigger === '1'
         ) {
           return false;
         }
@@ -2767,7 +2770,9 @@ if ('serviceWorker' in navigator) {
           match.tagName !== 'LABEL' && match.closest('label')
             ? match.closest('label')
             : match;
-        if (!found.includes(itemToMove)) {
+        const key = getCleanText(itemToMove).replace(/โหมดสว่าง|โหมดมืด/, 'THEME');
+        if (!found.includes(itemToMove) && !seenTexts.has(key)) {
+          seenTexts.add(key);
           found.push(itemToMove);
         }
       }
@@ -2779,7 +2784,7 @@ if ('serviceWorker' in navigator) {
   function findAnchorRowElement() {
     const allEls = Array.from(document.querySelectorAll('button, [role="button"], select'));
     const rowTrigger = allEls.find((el) => {
-      if (el.id === 'utilityHamburgerBtn') return false;
+      if (el.id === 'utilityHamburgerBtn' || el.dataset.yearTrigger === '1') return false;
       const t = getCleanText(el);
       return /โหมดมืด|โหมดสว่าง|\+\s*เพิ่มปี/.test(t);
     });
@@ -2824,7 +2829,7 @@ if ('serviceWorker' in navigator) {
       popoverMenu.style.position = 'fixed';
       popoverMenu.style.zIndex = '9995';
       popoverMenu.className =
-        'hidden flex-col gap-2 rounded-2xl border border-slate-200/90 bg-white/98 p-3 shadow-2xl backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/98';
+        'hidden flex-col gap-1.5 rounded-2xl border border-slate-200/90 bg-white/98 p-2.5 shadow-2xl backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/98';
 
       document.body.appendChild(popoverMenu);
 
@@ -2891,11 +2896,30 @@ if ('serviceWorker' in navigator) {
     popoverMenu.style.top = `${Math.max(12, Math.round(topPos))}px`;
   }
 
+  function getUniqueHiddenItems() {
+    const items = Array.from(hiddenHolder.children);
+    const unique = [];
+    const seen = new Set();
+
+    items.forEach((el) => {
+      const raw = getCleanText(el);
+      const key = /โหมดมืด|โหมดสว่าง/.test(raw) ? 'THEME_TOGGLE' : raw;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(el);
+      } else {
+        el.remove();
+      }
+    });
+
+    return unique;
+  }
+
   function renderPopoverItems() {
     if (!popoverMenu) return;
     popoverMenu.innerHTML = '';
 
-    const sourceItems = Array.from(hiddenHolder.children);
+    const sourceItems = getUniqueHiddenItems();
     sourceItems.forEach((origEl) => {
       const text = getCleanText(origEl);
       const isReset = /รีเซ็ต/.test(text);
@@ -2930,7 +2954,7 @@ if ('serviceWorker' in navigator) {
         setTimeout(() => {
           closePopover();
           syncButtonsOnly();
-        }, 180);
+        }, 200);
       });
 
       popoverMenu.appendChild(itemBtn);
@@ -2972,16 +2996,177 @@ if ('serviceWorker' in navigator) {
         hiddenHolder.appendChild(item);
       }
     });
+    getUniqueHiddenItems();
     positionHamburgerButton();
+  }
+
+  // ================= ส่วนตัวเลือกปี พ.ศ. แบบ Popover =================
+  function upgradeYearSelectToPopover(selectEl) {
+    if (!selectEl || selectEl.dataset.upgradedToPopover === '1') return;
+    selectEl.dataset.upgradedToPopover = '1';
+
+    selectEl.style.position = 'absolute';
+    selectEl.style.opacity = '0';
+    selectEl.style.pointerEvents = 'none';
+    selectEl.style.width = '1px';
+    selectEl.style.height = '1px';
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    triggerBtn.dataset.yearTrigger = '1';
+    triggerBtn.className =
+      'inline-flex items-center justify-between gap-2 rounded-xl border border-slate-300/90 bg-white/95 px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur transition active:scale-[0.98] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100 dark:hover:bg-slate-800';
+
+    const labelSpan = document.createElement('span');
+    const chevronSpan = document.createElement('span');
+    chevronSpan.innerHTML = `
+      <svg class="h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+      </svg>
+    `;
+
+    triggerBtn.appendChild(labelSpan);
+    triggerBtn.appendChild(chevronSpan);
+    selectEl.parentNode.insertBefore(triggerBtn, selectEl.nextSibling);
+
+    const yearPopover = document.createElement('div');
+    yearPopover.dataset.yearPopoverMenu = '1';
+    yearPopover.style.position = 'fixed';
+    yearPopover.style.zIndex = '9995';
+    yearPopover.className =
+      'hidden flex-col gap-1.5 rounded-2xl border border-slate-200/90 bg-white/98 p-2.5 shadow-2xl backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/98';
+    document.body.appendChild(yearPopover);
+
+    let isYearOpen = false;
+    let yearOpenedAt = 0;
+
+    function positionYearPopover() {
+      const rect = triggerBtn.getBoundingClientRect();
+      const viewportW = window.innerWidth;
+      const menuWidth = Math.max(rect.width + 24, 210);
+
+      let leftPos = rect.left;
+      if (leftPos + menuWidth > viewportW - 12) {
+        leftPos = viewportW - 12 - menuWidth;
+      }
+      if (leftPos < 12) leftPos = 12;
+
+      const topPos = Math.min(window.innerHeight - 200, rect.bottom + 8);
+
+      yearPopover.style.width = `${Math.round(menuWidth)}px`;
+      yearPopover.style.left = `${Math.round(leftPos)}px`;
+      yearPopover.style.top = `${Math.max(12, Math.round(topPos))}px`;
+    }
+
+    function refreshYearUI() {
+      const options = Array.from(selectEl.options);
+      const selectedOpt = options[selectEl.selectedIndex] || options[0];
+      labelSpan.textContent = selectedOpt ? selectedOpt.textContent.trim() : 'เลือกปี';
+
+      yearPopover.innerHTML = '';
+      options.forEach((opt) => {
+        const isSelected = opt.value === selectEl.value;
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = isSelected
+          ? 'flex w-full items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-50/90 px-3.5 py-2.5 text-left text-sm font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300 transition'
+          : 'flex w-full items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50/80 px-3.5 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800 transition';
+
+        itemBtn.innerHTML = `
+          <span>${opt.textContent.trim()}</span>
+          ${isSelected ? '<span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">✓</span>' : '<span class="text-xs opacity-40">›</span>'}
+        `;
+
+        itemBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+          selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+          refreshYearUI();
+          closeYearPopover();
+        });
+
+        yearPopover.appendChild(itemBtn);
+      });
+    }
+
+    function openYearPopover() {
+      if (isMenuOpen) closePopover();
+      refreshYearUI();
+      yearPopover.classList.remove('hidden');
+      yearPopover.classList.add('flex');
+      isYearOpen = true;
+      yearOpenedAt = Date.now();
+      positionYearPopover();
+      const icon = chevronSpan.querySelector('svg');
+      if (icon) icon.classList.add('rotate-180');
+    }
+
+    function closeYearPopover() {
+      yearPopover.classList.add('hidden');
+      yearPopover.classList.remove('flex');
+      isYearOpen = false;
+      const icon = chevronSpan.querySelector('svg');
+      if (icon) icon.classList.remove('rotate-180');
+    }
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isYearOpen) closeYearPopover();
+      else openYearPopover();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!isYearOpen) return;
+      if (Date.now() - yearOpenedAt < 250) return;
+      if (yearPopover.contains(e.target) || triggerBtn.contains(e.target)) return;
+      closeYearPopover();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isYearOpen) closeYearPopover();
+    });
+
+    window.addEventListener('resize', () => {
+      if (isYearOpen) positionYearPopover();
+    });
+
+    window.addEventListener('scroll', () => {
+      if (isYearOpen) positionYearPopover();
+    }, { passive: true });
+
+    selectEl.addEventListener('change', refreshYearUI);
+    refreshYearUI();
+  }
+
+  function scanYearSelects() {
+    const selects = Array.from(document.querySelectorAll('select'));
+    selects.forEach((sel) => {
+      const texts = Array.from(sel.options).map((o) => o.textContent || '');
+      const looksLikeYearPicker =
+        texts.some((t) => /พ\.ศ\.|256\d|257\d|202\d/.test(t)) ||
+        /year/i.test(sel.id || '') ||
+        /year/i.test(sel.name || '');
+
+      if (looksLikeYearPicker) {
+        upgradeYearSelectToPopover(sel);
+      }
+    });
   }
 
   window.addEventListener('load', () => {
     syncButtonsOnly();
+    scanYearSelects();
     let timer = null;
     const observer = new MutationObserver(() => {
       if (isMenuOpen) return;
       clearTimeout(timer);
-      timer = setTimeout(syncButtonsOnly, 120);
+      timer = setTimeout(() => {
+        syncButtonsOnly();
+        scanYearSelects();
+      }, 150);
     });
     observer.observe(document.body, { childList: true, subtree: true });
   });
