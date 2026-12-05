@@ -2728,7 +2728,8 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
-<script>
+
+  <script>
 (function () {
   const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
 
@@ -2776,7 +2777,6 @@ if ('serviceWorker' in navigator) {
   }
 
   function findAnchorRowElement() {
-    // หาปุ่มที่มีคำว่า โหมดมืด / โหมดสว่าง หรือ + เพิ่มปี เพื่ออิงแถวเดียวกันฝั่งขวา
     const allEls = Array.from(document.querySelectorAll('button, [role="button"], select'));
     const rowTrigger = allEls.find((el) => {
       if (el.id === 'utilityHamburgerBtn') return false;
@@ -2788,6 +2788,8 @@ if ('serviceWorker' in navigator) {
 
   let hamburgerBtn = null;
   let popoverMenu = null;
+  let isMenuOpen = false;
+  let justOpenedAt = 0;
 
   function ensureHamburgerAndPopover() {
     if (!hamburgerBtn) {
@@ -2827,32 +2829,29 @@ if ('serviceWorker' in navigator) {
       document.body.appendChild(popoverMenu);
 
       document.addEventListener('click', (e) => {
-        if (
-          !popoverMenu.classList.contains('hidden') &&
-          !popoverMenu.contains(e.target) &&
-          !hamburgerBtn.contains(e.target)
-        ) {
-          closePopover();
-        }
+        if (!isMenuOpen) return;
+        if (Date.now() - justOpenedAt < 250) return;
+        if (popoverMenu.contains(e.target) || hamburgerBtn.contains(e.target)) return;
+        closePopover();
       });
 
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closePopover();
+        if (e.key === 'Escape' && isMenuOpen) closePopover();
       });
 
       window.addEventListener('resize', () => {
         positionHamburgerButton();
-        if (!popoverMenu.classList.contains('hidden')) {
-          positionPopoverMenu();
-        }
+        if (isMenuOpen) positionPopoverMenu();
       });
 
-      window.addEventListener('scroll', () => {
-        positionHamburgerButton();
-        if (!popoverMenu.classList.contains('hidden')) {
-          positionPopoverMenu();
-        }
-      }, { passive: true });
+      window.addEventListener(
+        'scroll',
+        () => {
+          positionHamburgerButton();
+          if (isMenuOpen) positionPopoverMenu();
+        },
+        { passive: true }
+      );
     }
   }
 
@@ -2865,9 +2864,8 @@ if ('serviceWorker' in navigator) {
     if (anchor) {
       const rect = anchor.getBoundingClientRect();
       const topPos = Math.max(8, Math.round(rect.top + (rect.height - btnSize) / 2));
-      const rightPos = Math.max(margin, window.innerWidth - Math.min(window.innerWidth - margin, rect.right + btnSize + 8));
       hamburgerBtn.style.top = `${topPos}px`;
-      hamburgerBtn.style.right = `${Math.min(margin, rightPos)}px`;
+      hamburgerBtn.style.right = `${margin}px`;
       hamburgerBtn.style.left = 'auto';
     } else {
       hamburgerBtn.style.top = '88px';
@@ -2882,7 +2880,6 @@ if ('serviceWorker' in navigator) {
     const viewportW = window.innerWidth;
     const menuWidth = Math.min(224, viewportW - 24);
 
-    // จัดให้อยู่ฝั่งขวาใต้ปุ่ม แต่ไม่ให้ล้นขอบซ้ายหรือขวา
     let leftPos = btnRect.right - menuWidth;
     if (leftPos < 12) leftPos = 12;
     if (leftPos + menuWidth > viewportW - 12) leftPos = viewportW - 12 - menuWidth;
@@ -2932,8 +2929,8 @@ if ('serviceWorker' in navigator) {
 
         setTimeout(() => {
           closePopover();
-          syncAll();
-        }, 150);
+          syncButtonsOnly();
+        }, 180);
       });
 
       popoverMenu.appendChild(itemBtn);
@@ -2941,10 +2938,14 @@ if ('serviceWorker' in navigator) {
   }
 
   function openPopover() {
-    syncAll();
+    ensureHamburgerAndPopover();
+    syncButtonsOnly();
     renderPopoverItems();
     popoverMenu.classList.remove('hidden');
     popoverMenu.classList.add('flex');
+    isMenuOpen = true;
+    justOpenedAt = Date.now();
+    positionHamburgerButton();
     positionPopoverMenu();
   }
 
@@ -2952,18 +2953,18 @@ if ('serviceWorker' in navigator) {
     if (!popoverMenu) return;
     popoverMenu.classList.add('hidden');
     popoverMenu.classList.remove('flex');
+    isMenuOpen = false;
   }
 
   function togglePopover() {
-    if (!popoverMenu) return;
-    if (popoverMenu.classList.contains('hidden')) {
-      openPopover();
-    } else {
+    if (isMenuOpen) {
       closePopover();
+    } else {
+      openPopover();
     }
   }
 
-  function syncAll() {
+  function syncButtonsOnly() {
     ensureHamburgerAndPopover();
     const items = findUtilityItems();
     items.forEach((item) => {
@@ -2972,21 +2973,20 @@ if ('serviceWorker' in navigator) {
       }
     });
     positionHamburgerButton();
-    if (popoverMenu && !popoverMenu.classList.contains('hidden')) {
-      renderPopoverItems();
-      positionPopoverMenu();
-    }
   }
 
   window.addEventListener('load', () => {
-    syncAll();
+    syncButtonsOnly();
+    let timer = null;
     const observer = new MutationObserver(() => {
-      syncAll();
+      if (isMenuOpen) return;
+      clearTimeout(timer);
+      timer = setTimeout(syncButtonsOnly, 120);
     });
     observer.observe(document.body, { childList: true, subtree: true });
   });
 })();
 </script>
-
+  
 </body>
 </html>
