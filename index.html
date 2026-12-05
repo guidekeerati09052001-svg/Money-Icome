@@ -3868,5 +3868,333 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
+
+  <!-- =========================================================
+     MODERN CUSTOM DROPDOWN UPGRADE (STYLE MATCHING YEAR PICKER)
+     ========================================================= -->
+<style>
+  /* ซ่อน select เดิมแต่ยังเก็บไว้ใน DOM เพื่อให้ logic เดิมทำงาน 100% */
+  select.ym-native-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .ym-dropdown-wrap {
+    position: relative;
+    width: 100%;
+    font-family: inherit;
+  }
+
+  .ym-dropdown-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--border, #d1d5db);
+    background: var(--input-bg, var(--card, #ffffff));
+    color: var(--text, #111827);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    min-height: 44px;
+  }
+
+  .ym-dropdown-trigger:hover {
+    border-color: #10b981;
+  }
+
+  .ym-dropdown-wrap.is-open .ym-dropdown-trigger {
+    border-color: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+  }
+
+  .ym-dropdown-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ym-dropdown-chevron {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    opacity: 0.65;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ym-dropdown-wrap.is-open .ym-dropdown-chevron {
+    transform: rotate(180deg);
+    opacity: 1;
+    color: #059669;
+  }
+
+  /* เมนูการ์ดเด้งลงมาแบบตัวเลือกปี */
+  .ym-dropdown-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 9999;
+    background: var(--card, #ffffff);
+    color: var(--text, #111827);
+    border: 1px solid var(--border, #e5e7eb);
+    border-radius: 20px;
+    padding: 6px;
+    box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.08);
+    max-height: 270px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+    transform-origin: top center;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ym-dropdown-wrap.open-up .ym-dropdown-menu {
+    top: auto;
+    bottom: calc(100% + 6px);
+    transform: translateY(6px) scale(0.97);
+    transform-origin: bottom center;
+  }
+
+  .ym-dropdown-wrap.is-open .ym-dropdown-menu {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .ym-dropdown-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 13px;
+    margin: 2px 0;
+    border-radius: 13px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .ym-dropdown-item:hover {
+    background: rgba(16, 185, 129, 0.08);
+  }
+
+  .ym-dropdown-item.is-selected {
+    background: rgba(16, 185, 129, 0.13);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #059669;
+    font-weight: 700;
+  }
+
+  /* รองรับโหมดมืดอัตโนมัติ */
+  html.dark .ym-dropdown-trigger,
+  body.dark .ym-dropdown-trigger,
+  [data-theme="dark"] .ym-dropdown-trigger {
+    background: #181c23;
+    border-color: #2c3340;
+    color: #f3f4f6;
+  }
+
+  html.dark .ym-dropdown-menu,
+  body.dark .ym-dropdown-menu,
+  [data-theme="dark"] .ym-dropdown-menu {
+    background: #1a1f27;
+    border-color: #2e3644;
+    color: #f3f4f6;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+  }
+
+  html.dark .ym-dropdown-item.is-selected,
+  body.dark .ym-dropdown-item.is-selected,
+  [data-theme="dark"] .ym-dropdown-item.is-selected {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #34d399;
+  }
+
+  .ym-dropdown-check {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: #10b981;
+    opacity: 0;
+  }
+
+  .ym-dropdown-item.is-selected .ym-dropdown-check {
+    opacity: 1;
+  }
+
+  .ym-dropdown-arrow-hint {
+    font-size: 13px;
+    opacity: 0.35;
+    flex-shrink: 0;
+  }
+
+  .ym-dropdown-item.is-selected .ym-dropdown-arrow-hint {
+    display: none;
+  }
+</style>
+
+<script>
+(function initModernYourMoneyDropdowns() {
+  function closeAllModernDropdowns(exceptWrap = null) {
+    document.querySelectorAll('.ym-dropdown-wrap.is-open').forEach((wrap) => {
+      if (wrap !== exceptWrap) {
+        wrap.classList.remove('is-open', 'open-up');
+      }
+    });
+  }
+
+  function syncDropdownOptions(selectEl, wrapEl) {
+    const labelEl = wrapEl.querySelector('.ym-dropdown-label');
+    const menuEl = wrapEl.querySelector('.ym-dropdown-menu');
+    const options = Array.from(selectEl.options);
+    const selectedOpt = options[selectEl.selectedIndex] || options[0];
+
+    labelEl.textContent = selectedOpt ? selectedOpt.textContent.trim() : 'เลือกรายการ';
+    menuEl.innerHTML = '';
+
+    options.forEach((opt, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ym-dropdown-item' + (idx === selectEl.selectedIndex ? ' is-selected' : '');
+      if (opt.disabled) {
+        btn.disabled = true;
+        btn.style.opacity = '0.45';
+      }
+
+      const textSpan = document.createElement('span');
+      textSpan.textContent = opt.textContent.trim();
+
+      const rightBox = document.createElement('span');
+      rightBox.style.display = 'inline-flex';
+      rightBox.style.alignItems = 'center';
+
+      const hint = document.createElement('span');
+      hint.className = 'ym-dropdown-arrow-hint';
+      hint.textContent = '›';
+
+      const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      checkSvg.setAttribute('viewBox', '0 0 20 20');
+      checkSvg.setAttribute('fill', 'none');
+      checkSvg.setAttribute('stroke', 'currentColor');
+      checkSvg.setAttribute('stroke-width', '2.5');
+      checkSvg.setAttribute('class', 'ym-dropdown-check');
+      checkSvg.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.5l3.5 3.5 7.5-8" />';
+
+      rightBox.appendChild(hint);
+      rightBox.appendChild(checkSvg);
+
+      btn.appendChild(textSpan);
+      btn.appendChild(rightBox);
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectEl.selectedIndex = idx;
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        syncDropdownOptions(selectEl, wrapEl);
+        wrapEl.classList.remove('is-open', 'open-up');
+      });
+
+      menuEl.appendChild(btn);
+    });
+  }
+
+  function enhanceSelectElement(selectEl) {
+    if (!selectEl || selectEl.dataset.ymEnhanced === '1') return;
+    selectEl.dataset.ymEnhanced = '1';
+    selectEl.classList.add('ym-native-hidden');
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ym-dropdown-wrap';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'ym-dropdown-trigger';
+    trigger.innerHTML = `
+      <span class="ym-dropdown-label"></span>
+      <svg class="ym-dropdown-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5.5 7.5L10 12l4.5-4.5" />
+      </svg>
+    `;
+
+    const menu = document.createElement('div');
+    menu.className = 'ym-dropdown-menu';
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+    selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+
+    syncDropdownOptions(selectEl, wrap);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !wrap.classList.contains('is-open');
+      closeAllModernDropdowns(wrap);
+
+      if (willOpen) {
+        syncDropdownOptions(selectEl, wrap);
+        const rect = trigger.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        if (spaceBelow < 230 && rect.top > 250) {
+          wrap.classList.add('open-up');
+        } else {
+          wrap.classList.remove('open-up');
+        }
+        wrap.classList.add('is-open');
+
+        const activeItem = menu.querySelector('.is-selected');
+        if (activeItem) {
+          activeItem.scrollIntoView({ block: 'nearest' });
+        }
+      } else {
+        wrap.classList.remove('is-open', 'open-up');
+      }
+    });
+
+    selectEl.addEventListener('change', () => syncDropdownOptions(selectEl, wrap));
+
+    // เฝ้าดูเผื่อโค้ดหลักเปลี่ยนรายการ option (เช่น เพิ่มปี หรือเปลี่ยนหมวดหมู่)
+    const observer = new MutationObserver(() => syncDropdownOptions(selectEl, wrap));
+    observer.observe(selectEl, { childList: true, subtree: true, attributes: true });
+  }
+
+  function enhanceAllSelects() {
+    document.querySelectorAll('select').forEach(enhanceSelectElement);
+  }
+
+  document.addEventListener('click', () => closeAllModernDropdowns());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAllModernDropdowns();
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', enhanceAllSelects);
+  } else {
+    enhanceAllSelects();
+  }
+})();
+</script>
 </body>
 </html>
