@@ -3677,100 +3677,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-  <style>
-  @media (max-width: 640px) {
-    [data-ym-single-row-tabs="1"] {
-      display: flex !important;
-      flex-wrap: nowrap !important;
-      overflow-x: hidden !important;
-      gap: 3px !important;
-      width: 100% !important;
-      padding-left: 2px !important;
-      padding-right: 2px !important;
-    }
-
-    [data-ym-single-row-tabs="1"] > button {
-      flex: 1 1 0 !important;
-      min-width: 0 !important;
-      width: auto !important;
-      padding: 7px 3px !important;
-      font-size: 10.5px !important;
-      line-height: 1.15 !important;
-      white-space: nowrap !important;
-      overflow: hidden !important;
-      text-overflow: ellipsis !important;
-      justify-content: center !important;
-      gap: 2px !important;
-    }
-  }
-</style>
-
-<script>
-(function () {
-  const SHORT_MAP = {
-    'สรุปภาษี': 'สรุป',
-    'บันทึกเงินได้': 'เงินได้',
-    'ค่าลดหย่อน': 'ลดหย่อน',
-    'งบรายเดือน': 'งบเดือน',
-    'บันทึกรายจ่าย': 'รายจ่าย',
-    'ตั้งค่า': 'ตั้งค่า'
-  };
-
-  function shortenLabelForMobile(btn) {
-    if (!btn.dataset.ymOrigHtml) {
-      btn.dataset.ymOrigHtml = btn.innerHTML;
-    }
-
-    if (window.innerWidth > 640) {
-      btn.innerHTML = btn.dataset.ymOrigHtml;
-      return;
-    }
-
-    const rawText = (btn.textContent || '').replace(/\s+/g, ' ').trim();
-    for (const [fullKey, shortLabel] of Object.entries(SHORT_MAP)) {
-      if (rawText.includes(fullKey)) {
-        // คงเลขลำดับ ①-⑥ หรือ badge ตัวเลขถ้ามีแบบสั้นๆ
-        const numMatch = rawText.match(/[①②③④⑤⑥]/);
-        const prefix = numMatch ? `${numMatch[0]} ` : '';
-        btn.textContent = `${prefix}${shortLabel}`;
-        break;
-      }
-    }
-  }
-
-  function applySingleRowTabs() {
-    const tabLabels = Object.keys(SHORT_MAP);
-    const allButtons = Array.from(document.querySelectorAll('button'));
-    const tabButtons = allButtons.filter((btn) => {
-      if (btn.closest('#utilityPopoverMenu') || btn.closest('[data-year-popover-menu="1"]')) return false;
-      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
-      return tabLabels.some((label) => txt.includes(label));
-    });
-
-    if (tabButtons.length >= 4) {
-      const bar = tabButtons[0].parentElement;
-      if (bar) {
-        bar.dataset.ymSingleRowTabs = '1';
-      }
-      tabButtons.forEach((btn) => {
-        shortenLabelForMobile(btn);
-      });
-    }
-  }
-
-  window.addEventListener('load', () => {
-    applySingleRowTabs();
-    window.addEventListener('resize', applySingleRowTabs, { passive: true });
-    let timer = null;
-    const observer = new MutationObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(applySingleRowTabs, 100);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  });
-})();
-</script>
-<style>
+ <style>
   @media (max-width: 640px) {
     [data-ym-icon-tabs="1"] {
       display: grid !important;
@@ -3823,60 +3730,98 @@ if ('serviceWorker' in navigator) {
 <script>
 (function () {
   const TAB_CONFIG = [
-    { match: 'สรุปภาษี', fallbackMatch: 'สรุป', sticker: '📊', label: 'สรุป' },
-    { match: 'บันทึกเงินได้', fallbackMatch: 'เงินได้', sticker: '💰', label: 'เงินได้' },
-    { match: 'ค่าลดหย่อน', fallbackMatch: 'ลดหย่อน', sticker: '🛡️', label: 'ลดหย่อน' },
-    { match: 'งบรายเดือน', fallbackMatch: 'รายเดือน', sticker: '📅', label: 'รายเดือน' },
-    { match: 'บันทึกรายจ่าย', fallbackMatch: 'รายจ่าย', sticker: '🧾', label: 'รายจ่าย' },
-    { match: 'ตั้งค่า', fallbackMatch: 'ตั้งค่า', sticker: '⚙️', label: 'ตั้งค่า' }
+    { keywords: ['สรุปภาษี', 'สรุป', '①'], sticker: '📊', label: 'สรุป' },
+    { keywords: ['บันทึกเงินได้', 'เงินได้', '②'], sticker: '💰', label: 'เงินได้' },
+    { keywords: ['ค่าลดหย่อน', 'ลดหย่อน', '③'], sticker: '🛡️', label: 'ลดหย่อน' },
+    { keywords: ['งบรายเดือน', 'งบเดือน', 'รายเดือน', '④'], sticker: '📅', label: 'รายเดือน' },
+    { keywords: ['บันทึกรายจ่าย', 'รายจ่าย', '⑤'], sticker: '🧾', label: 'รายจ่าย' },
+    { keywords: ['ตั้งค่า', '⑥'], sticker: '⚙️', label: 'ตั้งค่า' }
   ];
 
-  function detectTabConfig(text) {
-    const clean = (text || '').replace(/\s+/g, ' ').trim();
-    return (
-      TAB_CONFIG.find((item) => clean.includes(item.match)) ||
-      TAB_CONFIG.find((item) => clean.includes(item.fallbackMatch)) ||
-      null
-    );
+  function isCandidateTabButton(btn) {
+    if (
+      !btn ||
+      btn.closest('#utilityPopoverMenu') ||
+      btn.closest('#utilityHiddenHolder') ||
+      btn.closest('[data-year-popover-menu="1"]') ||
+      btn.id === 'utilityHamburgerBtn' ||
+      btn.dataset.yearTrigger === '1'
+    ) {
+      return false;
+    }
+    return true;
   }
 
-  function applyStackedMobileTabs() {
-    const isMobile = window.innerWidth <= 640;
-    const allButtons = Array.from(document.querySelectorAll('button'));
+  function detectTabConfig(btn, indexInGroup) {
+    const clean = (btn.textContent || '').replace(/\s+/g, ' ').trim();
 
-    const matchedButtons = [];
-    const seenConfigs = new Set();
+    // จับจากคำสำคัญหรือตัวเลขวงกลมก่อน
+    for (const item of TAB_CONFIG) {
+      if (item.keywords.some((kw) => clean.includes(kw))) {
+        return item;
+      }
+    }
 
+    // สำรองตามลำดับปุ่มในแถบแท็บ (0..5) กรณีข้อความเปลี่ยนตอนเรนเดอร์ครั้งแรก
+    if (typeof indexInGroup === 'number' && TAB_CONFIG[indexInGroup]) {
+      return TAB_CONFIG[indexInGroup];
+    }
+
+    return null;
+  }
+
+  function findTabBarGroup() {
+    const allButtons = Array.from(document.querySelectorAll('button')).filter(isCandidateTabButton);
+
+    // จัดกลุ่มปุ่มที่มี parent เดียวกัน และมีอย่างน้อย 5-6 ปุ่มที่เป็นแท็บ
+    const byParent = new Map();
     allButtons.forEach((btn) => {
-      if (
-        btn.closest('#utilityPopoverMenu') ||
-        btn.closest('#utilityHiddenHolder') ||
-        btn.closest('[data-year-popover-menu="1"]') ||
-        btn.id === 'utilityHamburgerBtn' ||
-        btn.dataset.yearTrigger === '1'
-      ) {
-        return;
-      }
-
-      if (!btn.dataset.ymOrigHtml) {
-        btn.dataset.ymOrigHtml = btn.innerHTML;
-      }
-
-      const cfg = detectTabConfig(btn.textContent);
-      if (cfg && !seenConfigs.has(cfg.label)) {
-        seenConfigs.add(cfg.label);
-        matchedButtons.push({ btn, cfg });
+      const parent = btn.parentElement;
+      if (!parent) return;
+      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      const looksLikeTab = TAB_CONFIG.some((cfg) => cfg.keywords.some((kw) => txt.includes(kw)));
+      if (looksLikeTab) {
+        if (!byParent.has(parent)) byParent.set(parent, []);
+        byParent.get(parent).push(btn);
       }
     });
 
-    if (matchedButtons.length < 4) return;
+    let bestParent = null;
+    let bestButtons = [];
+    byParent.forEach((btns, parent) => {
+      if (btns.length > bestButtons.length) {
+        bestButtons = btns;
+        bestParent = parent;
+      }
+    });
 
-    const bar = matchedButtons[0].btn.parentElement;
-    if (!bar) return;
+    if (bestParent && bestButtons.length >= 4) {
+      // ดึงลูกปุ่มทั้งหมดในแถบนั้นตามลำดับ DOM จริง
+      const orderedBtns = Array.from(bestParent.children).filter(
+        (el) => el.tagName === 'BUTTON' && isCandidateTabButton(el)
+      );
+      return { bar: bestParent, buttons: orderedBtns.length >= 4 ? orderedBtns : bestButtons };
+    }
+
+    return null;
+  }
+
+  function applyStackedMobileTabs() {
+    const group = findTabBarGroup();
+    if (!group) return;
+
+    const { bar, buttons } = group;
+    const isMobile = window.innerWidth <= 640;
+
+    buttons.forEach((btn) => {
+      if (!btn.dataset.ymOrigHtml) {
+        btn.dataset.ymOrigHtml = btn.innerHTML;
+      }
+    });
 
     if (!isMobile) {
       bar.removeAttribute('data-ym-icon-tabs');
-      matchedButtons.forEach(({ btn }) => {
+      buttons.forEach((btn) => {
         btn.classList.remove('ym-tab-stacked');
         btn.innerHTML = btn.dataset.ymOrigHtml;
       });
@@ -3885,12 +3830,15 @@ if ('serviceWorker' in navigator) {
 
     bar.setAttribute('data-ym-icon-tabs', '1');
 
-    matchedButtons.forEach(({ btn, cfg }) => {
+    buttons.forEach((btn, idx) => {
+      const cfg = detectTabConfig(btn, idx);
+      if (!cfg) return;
+
       btn.classList.add('ym-tab-stacked');
       const currentLabel = btn.querySelector('.ym-tab-label');
       const currentSticker = btn.querySelector('.ym-tab-sticker');
 
-      if (!currentLabel || !currentSticker || currentLabel.textContent !== cfg.label) {
+      if (!currentLabel || !currentSticker || currentLabel.textContent !== cfg.label || currentSticker.textContent !== cfg.sticker) {
         btn.innerHTML = `
           <span class="ym-tab-sticker" aria-hidden="true">${cfg.sticker}</span>
           <span class="ym-tab-label">${cfg.label}</span>
@@ -3910,6 +3858,8 @@ if ('serviceWorker' in navigator) {
 
   window.addEventListener('load', () => {
     scheduleApply();
+    setTimeout(scheduleApply, 120);
+    setTimeout(scheduleApply, 400);
     window.addEventListener('resize', scheduleApply, { passive: true });
     const observer = new MutationObserver(() => {
       scheduleApply();
@@ -3917,8 +3867,6 @@ if ('serviceWorker' in navigator) {
     observer.observe(document.body, { childList: true, subtree: true });
   });
 })();
-</script>
-  
 </script>
 </body>
 </html>
