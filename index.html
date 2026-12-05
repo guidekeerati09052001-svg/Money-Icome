@@ -2728,7 +2728,124 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
-    
+
+  <script>
+(function () {
+  const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
+
+  function findUtilityButtons() {
+    const allButtons = Array.from(document.querySelectorAll('button, [role="button"]'));
+    const found = [];
+
+    TARGET_LABELS.forEach((label) => {
+      const match = allButtons.find((el) => {
+        if (el.closest('#utilityHamburgerWrap')) return false;
+        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        return text === label || text.includes(label);
+      });
+      if (match && !found.includes(match)) {
+        found.push(match);
+      }
+    });
+
+    return found;
+  }
+
+  function findHeaderTargetContainer(buttons) {
+    if (!buttons.length) return null;
+    const firstBtn = buttons[0];
+    if (firstBtn.parentElement) {
+      return firstBtn.parentElement;
+    }
+    return document.querySelector('header') || document.body;
+  }
+
+  function initUtilityHamburger() {
+    if (document.getElementById('utilityHamburgerWrap')) return;
+
+    const buttons = findUtilityButtons();
+    if (!buttons.length) return;
+
+    const anchorParent = findHeaderTargetContainer(buttons);
+
+    const wrap = document.createElement('div');
+    wrap.id = 'utilityHamburgerWrap';
+    wrap.className = 'relative inline-block text-left';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.id = 'utilityHamburgerBtn';
+    toggleBtn.setAttribute('aria-label', 'เปิดเมนูเครื่องมือเพิ่มเติม');
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.className =
+      'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 shadow-sm transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700';
+    toggleBtn.innerHTML = `
+      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <line x1="3" y1="12" x2="21" y2="12"></line>
+        <line x1="3" y1="18" x2="21" y2="18"></line>
+      </svg>
+    `;
+
+    const menuPanel = document.createElement('div');
+    menuPanel.id = 'utilityHamburgerMenu';
+    menuPanel.className =
+      'absolute right-0 z-50 mt-2 hidden w-56 flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900';
+
+    buttons.forEach((btn) => {
+      btn.classList.add('w-full', 'justify-start', 'text-left');
+      menuPanel.appendChild(btn);
+    });
+
+    wrap.appendChild(toggleBtn);
+    wrap.appendChild(menuPanel);
+
+    if (anchorParent) {
+      anchorParent.appendChild(wrap);
+    } else {
+      document.body.prepend(wrap);
+    }
+
+    function setOpen(open) {
+      menuPanel.classList.toggle('hidden', !open);
+      menuPanel.classList.toggle('flex', open);
+      toggleBtn.setAttribute('aria-expanded', String(open));
+    }
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = !menuPanel.classList.contains('hidden');
+      setOpen(!isOpen);
+    });
+
+    menuPanel.addEventListener('click', (e) => {
+      const clickedBtn = e.target.closest('button, [role="button"]');
+      if (clickedBtn) {
+        setTimeout(() => setOpen(false), 80);
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!wrap.contains(e.target)) {
+        setOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initUtilityHamburger);
+  } else {
+    initUtilityHamburger();
+  }
+})();
+</script>
+  
 </script>
 </body>
 </html>
