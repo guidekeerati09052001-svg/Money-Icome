@@ -3770,5 +3770,111 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
+
+  <style>
+  @media (max-width: 640px) {
+    [data-ym-single-row-tabs="1"] {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      align-items: stretch !important;
+      justify-content: space-between !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+      gap: 3px !important;
+      padding: 2px !important;
+      box-sizing: border-box !important;
+    }
+
+    [data-ym-single-row-tabs="1"] > button {
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      max-width: 16.6667% !important;
+      width: auto !important;
+      padding: 7px 2px !important;
+      font-size: 10px !important;
+      line-height: 1.15 !important;
+      white-space: nowrap !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
+      justify-content: center !important;
+      gap: 2px !important;
+      box-sizing: border-box !important;
+    }
+  }
+</style>
+
+<script>
+(function () {
+  const SHORT_MAP = {
+    'สรุปภาษี': 'สรุป',
+    'บันทึกเงินได้': 'เงินได้',
+    'ค่าลดหย่อน': 'ลดหย่อน',
+    'งบรายเดือน': 'รายเดือน',
+    'บันทึกรายจ่าย': 'รายจ่าย',
+    'ตั้งค่า': 'ตั้งค่า'
+  };
+
+  function shortenLabelForMobile(btn) {
+    if (!btn.dataset.ymOrigHtml) {
+      btn.dataset.ymOrigHtml = btn.innerHTML;
+    }
+
+    if (window.innerWidth > 640) {
+      btn.innerHTML = btn.dataset.ymOrigHtml;
+      return;
+    }
+
+    const rawText = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+    for (const [fullKey, shortLabel] of Object.entries(SHORT_MAP)) {
+      if (rawText.includes(fullKey)) {
+        const numMatch = rawText.match(/[①②③④⑤⑥]/);
+        const prefix = numMatch ? `${numMatch[0]} ` : '';
+        btn.textContent = `${prefix}${shortLabel}`;
+        break;
+      }
+    }
+  }
+
+  function applySingleRowTabs() {
+    const tabLabels = Object.keys(SHORT_MAP);
+    const allButtons = Array.from(document.querySelectorAll('button'));
+    const tabButtons = allButtons.filter((btn) => {
+      if (
+        btn.closest('#utilityPopoverMenu') ||
+        btn.closest('#utilityHiddenHolder') ||
+        btn.closest('[data-year-popover-menu="1"]') ||
+        btn.id === 'utilityHamburgerBtn' ||
+        btn.dataset.yearTrigger === '1'
+      ) {
+        return false;
+      }
+      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      return tabLabels.some((label) => txt.includes(label));
+    });
+
+    if (tabButtons.length >= 4) {
+      const bar = tabButtons[0].parentElement;
+      if (bar) {
+        bar.dataset.ymSingleRowTabs = '1';
+      }
+      tabButtons.forEach((btn) => {
+        shortenLabelForMobile(btn);
+      });
+    }
+  }
+
+  window.addEventListener('load', () => {
+    applySingleRowTabs();
+    window.addEventListener('resize', applySingleRowTabs, { passive: true });
+    let timer = null;
+    const observer = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(applySingleRowTabs, 60);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+})();
+</script>
 </body>
 </html>
