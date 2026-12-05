@@ -2729,7 +2729,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-  <script>
+ <script>
 (function () {
   const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
 
@@ -2748,7 +2748,7 @@ if ('serviceWorker' in navigator) {
   function findUtilityItems() {
     const candidates = Array.from(document.querySelectorAll('button, [role="button"], label'));
     const found = [];
-    const seenTexts = new Set();
+    const seenKeys = new Set();
 
     TARGET_LABELS.forEach((label) => {
       const match = candidates.find((el) => {
@@ -2770,9 +2770,11 @@ if ('serviceWorker' in navigator) {
           match.tagName !== 'LABEL' && match.closest('label')
             ? match.closest('label')
             : match;
-        const key = getCleanText(itemToMove).replace(/โหมดสว่าง|โหมดมืด/, 'THEME');
-        if (!found.includes(itemToMove) && !seenTexts.has(key)) {
-          seenTexts.add(key);
+        const rawText = getCleanText(itemToMove);
+        const key = /โหมดมืด|โหมดสว่าง/.test(rawText) ? 'THEME_TOGGLE' : rawText;
+
+        if (!found.includes(itemToMove) && !seenKeys.has(key)) {
+          seenKeys.add(key);
           found.push(itemToMove);
         }
       }
@@ -2785,8 +2787,9 @@ if ('serviceWorker' in navigator) {
     const allEls = Array.from(document.querySelectorAll('button, [role="button"], select'));
     const rowTrigger = allEls.find((el) => {
       if (el.id === 'utilityHamburgerBtn' || el.dataset.yearTrigger === '1') return false;
+      if (el.closest('#utilityHiddenHolder')) return false;
       const t = getCleanText(el);
-      return /โหมดมืด|โหมดสว่าง|\+\s*เพิ่มปี/.test(t);
+      return /\+\s*เพิ่มปี/.test(t);
     });
     return rowTrigger || null;
   }
@@ -2939,6 +2942,7 @@ if ('serviceWorker' in navigator) {
         e.preventDefault();
         e.stopPropagation();
 
+        const isThemeToggle = /โหมดมืด|โหมดสว่าง/.test(text);
         const fileInput =
           origEl.querySelector('input[type="file"]') ||
           (origEl.nextElementSibling && origEl.nextElementSibling.matches('input[type="file"]')
@@ -2951,10 +2955,27 @@ if ('serviceWorker' in navigator) {
           origEl.click();
         }
 
-        setTimeout(() => {
-          closePopover();
+        if (isThemeToggle) {
+          // ยิง sync ทันทีหลายจังหวะเพื่อดักปุ่มที่เรนเดอร์ซ้ำตอนเปลี่ยนธีมไม่ให้แว๊บ
           syncButtonsOnly();
-        }, 200);
+          requestAnimationFrame(() => {
+            syncButtonsOnly();
+            if (isMenuOpen) renderPopoverItems();
+          });
+          setTimeout(() => {
+            syncButtonsOnly();
+            if (isMenuOpen) renderPopoverItems();
+          }, 50);
+          setTimeout(() => {
+            syncButtonsOnly();
+            if (isMenuOpen) renderPopoverItems();
+          }, 180);
+        } else {
+          setTimeout(() => {
+            closePopover();
+            syncButtonsOnly();
+          }, 200);
+        }
       });
 
       popoverMenu.appendChild(itemBtn);
@@ -3161,14 +3182,16 @@ if ('serviceWorker' in navigator) {
     scanYearSelects();
     let timer = null;
     const observer = new MutationObserver(() => {
-      if (isMenuOpen) return;
+      // ดึงปุ่มที่เรนเดอร์ซ้ำกลับเข้าที่ทันทีแบบไม่ต้องรอ timer นาน
+      syncButtonsOnly();
       clearTimeout(timer);
       timer = setTimeout(() => {
         syncButtonsOnly();
         scanYearSelects();
-      }, 150);
+        if (isMenuOpen) renderPopoverItems();
+      }, 60);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   });
 })();
 </script>
