@@ -2416,7 +2416,102 @@
     return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   }
 
+  <script>
+(function () {
+  function createConfirmModal() {
+    let modal = document.getElementById('deleteConfirmModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'deleteConfirmModal';
+    modal.className = 'fixed inset-0 z-[9999] hidden items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]';
+    modal.innerHTML = `
+      <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+        <div class="text-base font-semibold text-slate-900 dark:text-slate-100">ยืนยันการลบรายการ</div>
+        <p id="deleteConfirmDesc" class="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          ต้องการลบรายการนี้จริง ๆ หรือไม่?
+        </p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button id="deleteCancelBtn" type="button"
+            class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">
+            ยกเลิก
+          </button>
+          <button id="deleteConfirmBtn" type="button"
+            class="rounded-xl bg-rose-600 px-4 py-2 text-sm font-medium text-white hover:bg-rose-700">
+            ยืนยันลบ
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  let isModalOpen = false;
+
+  function askDeleteConfirmation(summaryText) {
+    if (isModalOpen) return Promise.resolve(false);
+    isModalOpen = true;
+
+    return new Promise((resolve) => {
+      const modal = createConfirmModal();
+      const descEl = modal.querySelector('#deleteConfirmDesc');
+      const cancelBtn = modal.querySelector('#deleteCancelBtn');
+      const confirmBtn = modal.querySelector('#deleteConfirmBtn');
+
+      descEl.textContent = summaryText
+        ? `ต้องการลบรายการ "${summaryText}" จริง ๆ หรือไม่?`
+        : 'ต้องการลบรายการนี้จริง ๆ หรือไม่?';
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      function cleanup(result) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        cancelBtn.removeEventListener('click', onCancel);
+        confirmBtn.removeEventListener('click', onConfirm);
+        modal.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKeydown);
+        isModalOpen = false;
+        resolve(result);
+      }
+
+      function onCancel(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        cleanup(false);
+      }
+      function onConfirm(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        cleanup(true);
+      }
+      function onBackdrop(e) {
+        if (e.target === modal) cleanup(false);
+      }
+      function onKeydown(e) {
+        if (e.key === 'Escape') cleanup(false);
+      }
+
+      cancelBtn.addEventListener('click', onCancel);
+      confirmBtn.addEventListener('click', onConfirm);
+      modal.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKeydown);
+    });
+  }
+
+  function extractRowSummary(btn) {
+    const row = btn.closest('tr, li, [data-row], .flex.items-center.justify-between');
+    if (!row) return '';
+    const clone = row.cloneNode(true);
+    clone.querySelectorAll('button, a').forEach((el) => el.remove());
+    return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+
   function isDeleteActionButton(btn) {
+    if (btn.closest('#deleteConfirmModal')) return false;
+
     const label = (
       (btn.textContent || '') + ' ' +
       (btn.getAttribute('aria-label') || '') + ' ' +
@@ -2424,7 +2519,7 @@
       (btn.getAttribute('data-action') || '')
     ).trim();
 
-    if (/แก้ไข|Edit/i.test(label)) return false;
+    if (/แก้ไข|Edit|ยกเลิก|Cancel|ยืนยันลบ/i.test(label)) return false;
     if (/(^|\s)(ลบ|Delete|Remove)(\s|$)/i.test(label) || /ลบ/.test(label)) return true;
 
     const cls = String(btn.className || '');
@@ -2435,18 +2530,20 @@
     return false;
   }
 
-  let bypassNextClick = false;
+  let bypassTarget = null;
 
   document.addEventListener(
     'click',
     async function (e) {
-      if (bypassNextClick) {
-        bypassNextClick = false;
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      if (bypassTarget === btn) {
+        bypassTarget = null;
         return;
       }
 
-      const btn = e.target.closest('button');
-      if (!btn || !isDeleteActionButton(btn)) return;
+      if (!isDeleteActionButton(btn)) return;
 
       e.preventDefault();
       e.stopPropagation();
@@ -2456,13 +2553,16 @@
       const confirmed = await askDeleteConfirmation(summary);
 
       if (confirmed) {
-        bypassNextClick = true;
-        btn.click();
+        bypassTarget = btn;
+        setTimeout(() => {
+          HTMLElement.prototype.click.call(btn);
+        }, 0);
       }
     },
     true
   );
 })();
+</script>
 </script>
   <script>
 if ('serviceWorker' in navigator) {
