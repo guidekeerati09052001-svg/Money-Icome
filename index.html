@@ -2729,22 +2729,41 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
-  <script>
+<script>
 (function () {
   const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
 
-  function findUtilityButtons() {
-    const allButtons = Array.from(document.querySelectorAll('button, [role="button"]'));
+  function getCleanText(el) {
+    return (el.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function findUtilityItems() {
+    const candidates = Array.from(document.querySelectorAll('button, [role="button"], label'));
     const found = [];
 
     TARGET_LABELS.forEach((label) => {
-      const match = allButtons.find((el) => {
+      const match = candidates.find((el) => {
         if (el.closest('#utilityHamburgerWrap')) return false;
-        const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        return text === label || text.includes(label);
+        const text = getCleanText(el);
+        const matchesText = text === label || (label === 'Import' && /\bimport\b/i.test(text));
+        if (!matchesText) return false;
+
+        // ถ้าเป็น button ที่อยู่ข้างใน label ให้ย้ายตัว label แทนเพื่อไม่ให้ input file แยกขาด
+        const parentLabel = el.closest('label');
+        if (parentLabel && !parentLabel.closest('#utilityHamburgerWrap')) {
+          return true;
+        }
+        return true;
       });
-      if (match && !found.includes(match)) {
-        found.push(match);
+
+      if (match) {
+        const itemToMove =
+          match.tagName !== 'LABEL' && match.closest('label')
+            ? match.closest('label')
+            : match;
+        if (!found.includes(itemToMove)) {
+          found.push(itemToMove);
+        }
       }
     });
 
@@ -2797,8 +2816,8 @@ if ('serviceWorker' in navigator) {
       });
 
       menuPanel.addEventListener('click', (e) => {
-        const clickedBtn = e.target.closest('button, [role="button"]');
-        if (clickedBtn) {
+        const clickedItem = e.target.closest('button, [role="button"], label');
+        if (clickedItem && clickedItem.tagName !== 'LABEL') {
           setTimeout(() => setOpen(false), 120);
         }
       });
@@ -2820,11 +2839,11 @@ if ('serviceWorker' in navigator) {
   }
 
   function syncButtonsIntoMenu() {
-    const buttons = findUtilityButtons();
-    if (!buttons.length) return;
+    const items = findUtilityItems();
+    if (!items.length) return;
 
     const { wrap, menuPanel } = ensureHamburgerStructure();
-    const anchorParent = buttons[0].parentElement;
+    const anchorParent = items[0].parentElement;
 
     if (anchorParent && wrap.parentElement !== anchorParent) {
       anchorParent.appendChild(wrap);
@@ -2832,10 +2851,10 @@ if ('serviceWorker' in navigator) {
       document.body.appendChild(wrap);
     }
 
-    buttons.forEach((btn) => {
-      if (btn.parentElement !== menuPanel) {
-        btn.classList.add('w-full', 'justify-start', 'text-left');
-        menuPanel.appendChild(btn);
+    items.forEach((item) => {
+      if (item.parentElement !== menuPanel) {
+        item.classList.add('w-full', 'justify-start', 'text-left');
+        menuPanel.appendChild(item);
       }
     });
   }
