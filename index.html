@@ -2729,7 +2729,7 @@ if ('serviceWorker' in navigator) {
 })();
 </script>
 
- <script>
+<script>
 (function () {
   const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
 
@@ -2745,13 +2745,18 @@ if ('serviceWorker' in navigator) {
     return (el.textContent || '').replace(/\s+/g, ' ').trim();
   }
 
+  function isThemeItem(el) {
+    const t = getCleanText(el);
+    return /โหมดมืด|โหมดสว่าง/.test(t);
+  }
+
   function findUtilityItems() {
-    const candidates = Array.from(document.querySelectorAll('button, [role="button"], label'));
+    const candidates = Array.from(document.querySelectorAll('button, [role="button"], label, a'));
     const found = [];
     const seenKeys = new Set();
 
     TARGET_LABELS.forEach((label) => {
-      const match = candidates.find((el) => {
+      const matches = candidates.filter((el) => {
         if (
           el.closest('#utilityHamburgerBtn') ||
           el.closest('#utilityHiddenHolder') ||
@@ -2765,19 +2770,19 @@ if ('serviceWorker' in navigator) {
         return text === label || (label === 'Import' && /\bimport\b/i.test(text));
       });
 
-      if (match) {
+      matches.forEach((match) => {
         const itemToMove =
           match.tagName !== 'LABEL' && match.closest('label')
             ? match.closest('label')
             : match;
         const rawText = getCleanText(itemToMove);
-        const key = /โหมดมืด|โหมดสว่าง/.test(rawText) ? 'THEME_TOGGLE' : rawText;
+        const key = isThemeItem(itemToMove) ? 'THEME_TOGGLE' : rawText;
 
         if (!found.includes(itemToMove) && !seenKeys.has(key)) {
           seenKeys.add(key);
           found.push(itemToMove);
         }
-      }
+      });
     });
 
     return found;
@@ -2785,13 +2790,13 @@ if ('serviceWorker' in navigator) {
 
   function findAnchorRowElement() {
     const allEls = Array.from(document.querySelectorAll('button, [role="button"], select'));
-    const rowTrigger = allEls.find((el) => {
-      if (el.id === 'utilityHamburgerBtn' || el.dataset.yearTrigger === '1') return false;
-      if (el.closest('#utilityHiddenHolder')) return false;
-      const t = getCleanText(el);
-      return /\+\s*เพิ่มปี/.test(t);
-    });
-    return rowTrigger || null;
+    return (
+      allEls.find((el) => {
+        if (el.id === 'utilityHamburgerBtn' || el.dataset.yearTrigger === '1') return false;
+        if (el.closest('#utilityHiddenHolder')) return false;
+        return /\+\s*เพิ่มปี/.test(getCleanText(el));
+      }) || null
+    );
   }
 
   let hamburgerBtn = null;
@@ -2866,7 +2871,7 @@ if ('serviceWorker' in navigator) {
   function positionHamburgerButton() {
     if (!hamburgerBtn) return;
     const anchor = findAnchorRowElement();
-    const margin = 14;
+    const margin = 12;
     const btnSize = 40;
 
     if (anchor) {
@@ -2906,7 +2911,7 @@ if ('serviceWorker' in navigator) {
 
     items.forEach((el) => {
       const raw = getCleanText(el);
-      const key = /โหมดมืด|โหมดสว่าง/.test(raw) ? 'THEME_TOGGLE' : raw;
+      const key = isThemeItem(el) ? 'THEME_TOGGLE' : raw;
       if (!seen.has(key)) {
         seen.add(key);
         unique.push(el);
@@ -2942,7 +2947,7 @@ if ('serviceWorker' in navigator) {
         e.preventDefault();
         e.stopPropagation();
 
-        const isThemeToggle = /โหมดมืด|โหมดสว่าง/.test(text);
+        const themeToggle = isThemeItem(origEl);
         const fileInput =
           origEl.querySelector('input[type="file"]') ||
           (origEl.nextElementSibling && origEl.nextElementSibling.matches('input[type="file"]')
@@ -2955,8 +2960,7 @@ if ('serviceWorker' in navigator) {
           origEl.click();
         }
 
-        if (isThemeToggle) {
-          // ยิง sync ทันทีหลายจังหวะเพื่อดักปุ่มที่เรนเดอร์ซ้ำตอนเปลี่ยนธีมไม่ให้แว๊บ
+        if (themeToggle) {
           syncButtonsOnly();
           requestAnimationFrame(() => {
             syncButtonsOnly();
@@ -3182,7 +3186,6 @@ if ('serviceWorker' in navigator) {
     scanYearSelects();
     let timer = null;
     const observer = new MutationObserver(() => {
-      // ดึงปุ่มที่เรนเดอร์ซ้ำกลับเข้าที่ทันทีแบบไม่ต้องรอ timer นาน
       syncButtonsOnly();
       clearTimeout(timer);
       timer = setTimeout(() => {
