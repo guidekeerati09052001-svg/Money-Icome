@@ -3198,6 +3198,484 @@ if ('serviceWorker' in navigator) {
   });
 })();
 </script>
+  <style>
+  .ym-popover-smooth {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+  }
+  .ym-popover-smooth.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .ym-hidden-utility {
+    display: none !important;
+  }
+</style>
+
+<script>
+(function () {
+  const TARGET_LABELS = ['โหมดมืด', 'โหมดสว่าง', 'Export JSON', 'Import', 'รีเซ็ตตามชีต'];
+
+  let hiddenHolder = document.getElementById('utilityHiddenHolder');
+  if (!hiddenHolder) {
+    hiddenHolder = document.createElement('div');
+    hiddenHolder.id = 'utilityHiddenHolder';
+    hiddenHolder.className = 'ym-hidden-utility';
+    document.body.appendChild(hiddenHolder);
+  }
+
+  function getCleanText(el) {
+    return (el.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function isThemeItem(el) {
+    return /โหมดมืด|โหมดสว่าง/.test(getCleanText(el));
+  }
+
+  function findUtilityItems() {
+    const candidates = Array.from(document.querySelectorAll('button, [role="button"], label, a'));
+    const found = [];
+    const seenKeys = new Set();
+
+    TARGET_LABELS.forEach((label) => {
+      const match = candidates.find((el) => {
+        if (
+          el.closest('#utilityHamburgerBtn') ||
+          el.closest('#utilityHiddenHolder') ||
+          el.closest('#utilityPopoverMenu') ||
+          el.closest('[data-year-popover-menu="1"]') ||
+          el.dataset.yearTrigger === '1'
+        ) {
+          return false;
+        }
+        const text = getCleanText(el);
+        return text === label || (label === 'Import' && /\bimport\b/i.test(text));
+      });
+
+      if (match) {
+        const itemToMove =
+          match.tagName !== 'LABEL' && match.closest('label')
+            ? match.closest('label')
+            : match;
+        const rawText = getCleanText(itemToMove);
+        const key = isThemeItem(itemToMove) ? 'THEME_TOGGLE' : rawText;
+
+        if (!found.includes(itemToMove) && !seenKeys.has(key)) {
+          seenKeys.add(key);
+          found.push(itemToMove);
+        }
+      }
+    });
+
+    return found;
+  }
+
+  function findAnchorRowElement() {
+    const allEls = Array.from(document.querySelectorAll('button, [role="button"], select'));
+    return (
+      allEls.find((el) => {
+        if (el.id === 'utilityHamburgerBtn' || el.dataset.yearTrigger === '1') return false;
+        if (el.closest('#utilityHiddenHolder')) return false;
+        return /\+\s*เพิ่มปี/.test(getCleanText(el));
+      }) || null
+    );
+  }
+
+  let hamburgerBtn = null;
+  let popoverMenu = null;
+  let isMenuOpen = false;
+  let justOpenedAt = 0;
+  let closeTimer = null;
+
+  function ensureHamburgerAndPopover() {
+    if (!hamburgerBtn) {
+      hamburgerBtn = document.createElement('button');
+      hamburgerBtn.type = 'button';
+      hamburgerBtn.id = 'utilityHamburgerBtn';
+      hamburgerBtn.setAttribute('aria-label', 'เปิดเมนูเครื่องมือเพิ่มเติม');
+      hamburgerBtn.style.position = 'fixed';
+      hamburgerBtn.style.zIndex = '9992';
+      hamburgerBtn.style.willChange = 'top, right, transform';
+      hamburgerBtn.className =
+        'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300/90 bg-white/95 text-slate-700 shadow-sm backdrop-blur transition-transform duration-150 active:scale-95 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100 dark:hover:bg-slate-700';
+      hamburgerBtn.innerHTML = `
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      `;
+
+      hamburgerBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePopover();
+      });
+
+      document.body.appendChild(hamburgerBtn);
+    }
+
+    if (!popoverMenu) {
+      popoverMenu = document.createElement('div');
+      popoverMenu.id = 'utilityPopoverMenu';
+      popoverMenu.style.position = 'fixed';
+      popoverMenu.style.zIndex = '9995';
+      popoverMenu.style.willChange = 'opacity, transform';
+      popoverMenu.className =
+        'ym-popover-smooth flex flex-col gap-1.5 rounded-2xl border border-slate-200/90 bg-white/98 p-2.5 shadow-2xl backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/98';
+
+      document.body.appendChild(popoverMenu);
+
+      document.addEventListener('click', (e) => {
+        if (!isMenuOpen) return;
+        if (Date.now() - justOpenedAt < 220) return;
+        if (popoverMenu.contains(e.target) || hamburgerBtn.contains(e.target)) return;
+        closePopover();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isMenuOpen) closePopover();
+      });
+
+      window.addEventListener('resize', scheduleLayoutUpdate, { passive: true });
+      window.addEventListener('scroll', scheduleLayoutUpdate, { passive: true });
+    }
+  }
+
+  function positionHamburgerButton() {
+    if (!hamburgerBtn) return;
+    const anchor = findAnchorRowElement();
+    const margin = 12;
+    const btnSize = 40;
+
+    if (anchor) {
+      const rect = anchor.getBoundingClientRect();
+      const topPos = Math.max(8, Math.round(rect.top + (rect.height - btnSize) / 2));
+      hamburgerBtn.style.top = `${topPos}px`;
+      hamburgerBtn.style.right = `${margin}px`;
+      hamburgerBtn.style.left = 'auto';
+    } else {
+      hamburgerBtn.style.top = '88px';
+      hamburgerBtn.style.right = `${margin}px`;
+      hamburgerBtn.style.left = 'auto';
+    }
+  }
+
+  function positionPopoverMenu() {
+    if (!hamburgerBtn || !popoverMenu) return;
+    const btnRect = hamburgerBtn.getBoundingClientRect();
+    const viewportW = window.innerWidth;
+    const menuWidth = Math.min(224, viewportW - 24);
+
+    let leftPos = btnRect.right - menuWidth;
+    if (leftPos < 12) leftPos = 12;
+    if (leftPos + menuWidth > viewportW - 12) leftPos = viewportW - 12 - menuWidth;
+
+    const topPos = Math.min(window.innerHeight - 240, btnRect.bottom + 8);
+
+    popoverMenu.style.width = `${menuWidth}px`;
+    popoverMenu.style.left = `${Math.round(leftPos)}px`;
+    popoverMenu.style.top = `${Math.max(12, Math.round(topPos))}px`;
+  }
+
+  function getUniqueHiddenItems() {
+    const items = Array.from(hiddenHolder.children);
+    const unique = [];
+    const seen = new Set();
+
+    items.forEach((el) => {
+      const raw = getCleanText(el);
+      const key = isThemeItem(el) ? 'THEME_TOGGLE' : raw;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(el);
+      } else {
+        el.remove();
+      }
+    });
+
+    return unique;
+  }
+
+  function renderPopoverItems() {
+    if (!popoverMenu) return;
+    const sourceItems = getUniqueHiddenItems();
+    const frag = document.createDocumentFragment();
+
+    sourceItems.forEach((origEl) => {
+      const text = getCleanText(origEl);
+      const isReset = /รีเซ็ต/.test(text);
+
+      const itemBtn = document.createElement('button');
+      itemBtn.type = 'button';
+      itemBtn.className = isReset
+        ? 'flex w-full items-center justify-between rounded-xl border border-rose-200 bg-rose-50/90 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300 transition-colors'
+        : 'flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-800 transition-colors';
+
+      itemBtn.innerHTML = `
+        <span>${text}</span>
+        <span class="text-xs opacity-50">›</span>
+      `;
+
+      itemBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const themeToggle = isThemeItem(origEl);
+        const fileInput =
+          origEl.querySelector('input[type="file"]') ||
+          (origEl.nextElementSibling && origEl.nextElementSibling.matches('input[type="file"]')
+            ? origEl.nextElementSibling
+            : null);
+
+        if (fileInput) {
+          fileInput.click();
+        } else {
+          origEl.click();
+        }
+
+        if (themeToggle) {
+          requestAnimationFrame(() => {
+            syncButtonsOnly();
+            if (isMenuOpen) renderPopoverItems();
+          });
+        } else {
+          setTimeout(() => {
+            closePopover();
+            syncButtonsOnly();
+          }, 160);
+        }
+      });
+
+      frag.appendChild(itemBtn);
+    });
+
+    popoverMenu.replaceChildren(frag);
+  }
+
+  function openPopover() {
+    clearTimeout(closeTimer);
+    ensureHamburgerAndPopover();
+    syncButtonsOnly();
+    renderPopoverItems();
+    positionHamburgerButton();
+    positionPopoverMenu();
+    isMenuOpen = true;
+    justOpenedAt = Date.now();
+    requestAnimationFrame(() => {
+      popoverMenu.classList.add('is-open');
+    });
+  }
+
+  function closePopover() {
+    if (!popoverMenu) return;
+    isMenuOpen = false;
+    popoverMenu.classList.remove('is-open');
+  }
+
+  function togglePopover() {
+    if (isMenuOpen) closePopover();
+    else openPopover();
+  }
+
+  function syncButtonsOnly() {
+    ensureHamburgerAndPopover();
+    const items = findUtilityItems();
+    items.forEach((item) => {
+      item.classList.add('ym-hidden-utility');
+      if (item.parentElement !== hiddenHolder) {
+        hiddenHolder.appendChild(item);
+      }
+    });
+    getUniqueHiddenItems();
+    positionHamburgerButton();
+  }
+
+  // ================= ส่วนตัวเลือกปี พ.ศ. แบบ Popover ลื่นๆ =================
+  const yearUpgraders = [];
+
+  function upgradeYearSelectToPopover(selectEl) {
+    if (!selectEl || selectEl.dataset.upgradedToPopover === '1') return;
+    selectEl.dataset.upgradedToPopover = '1';
+
+    selectEl.classList.add('ym-hidden-utility');
+
+    const triggerBtn = document.createElement('button');
+    triggerBtn.type = 'button';
+    triggerBtn.dataset.yearTrigger = '1';
+    triggerBtn.className =
+      'inline-flex items-center justify-between gap-2 rounded-xl border border-slate-300/90 bg-white/95 px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur transition-transform duration-150 active:scale-95 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100 dark:hover:bg-slate-800';
+
+    const labelSpan = document.createElement('span');
+    const chevronSpan = document.createElement('span');
+    chevronSpan.innerHTML = `
+      <svg class="h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor">
+        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+      </svg>
+    `;
+
+    triggerBtn.appendChild(labelSpan);
+    triggerBtn.appendChild(chevronSpan);
+    selectEl.parentNode.insertBefore(triggerBtn, selectEl.nextSibling);
+
+    const yearPopover = document.createElement('div');
+    yearPopover.dataset.yearPopoverMenu = '1';
+    yearPopover.style.position = 'fixed';
+    yearPopover.style.zIndex = '9995';
+    yearPopover.style.willChange = 'opacity, transform';
+    yearPopover.className =
+      'ym-popover-smooth flex flex-col gap-1.5 rounded-2xl border border-slate-200/90 bg-white/98 p-2.5 shadow-2xl backdrop-blur dark:border-slate-700/90 dark:bg-slate-900/98';
+    document.body.appendChild(yearPopover);
+
+    let isYearOpen = false;
+    let yearOpenedAt = 0;
+
+    function positionYearPopover() {
+      const rect = triggerBtn.getBoundingClientRect();
+      const viewportW = window.innerWidth;
+      const menuWidth = Math.max(rect.width + 24, 210);
+
+      let leftPos = rect.left;
+      if (leftPos + menuWidth > viewportW - 12) {
+        leftPos = viewportW - 12 - menuWidth;
+      }
+      if (leftPos < 12) leftPos = 12;
+
+      const topPos = Math.min(window.innerHeight - 200, rect.bottom + 8);
+
+      yearPopover.style.width = `${Math.round(menuWidth)}px`;
+      yearPopover.style.left = `${Math.round(leftPos)}px`;
+      yearPopover.style.top = `${Math.max(12, Math.round(topPos))}px`;
+    }
+
+    function refreshYearUI() {
+      const options = Array.from(selectEl.options);
+      const selectedOpt = options[selectEl.selectedIndex] || options[0];
+      labelSpan.textContent = selectedOpt ? selectedOpt.textContent.trim() : 'เลือกปี';
+
+      const frag = document.createDocumentFragment();
+      options.forEach((opt) => {
+        const isSelected = opt.value === selectEl.value;
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = isSelected
+          ? 'flex w-full items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-50/90 px-3.5 py-2.5 text-left text-sm font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300 transition-colors'
+          : 'flex w-full items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50/80 px-3.5 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors';
+
+        itemBtn.innerHTML = `
+          <span>${opt.textContent.trim()}</span>
+          ${isSelected ? '<span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">✓</span>' : '<span class="text-xs opacity-40">›</span>'}
+        `;
+
+        itemBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectEl.value = opt.value;
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+          selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+          refreshYearUI();
+          closeYearPopover();
+        });
+
+        frag.appendChild(itemBtn);
+      });
+
+      yearPopover.replaceChildren(frag);
+    }
+
+    function openYearPopover() {
+      if (isMenuOpen) closePopover();
+      refreshYearUI();
+      positionYearPopover();
+      isYearOpen = true;
+      yearOpenedAt = Date.now();
+      const icon = chevronSpan.querySelector('svg');
+      if (icon) icon.classList.add('rotate-180');
+      requestAnimationFrame(() => {
+        yearPopover.classList.add('is-open');
+      });
+    }
+
+    function closeYearPopover() {
+      isYearOpen = false;
+      yearPopover.classList.remove('is-open');
+      const icon = chevronSpan.querySelector('svg');
+      if (icon) icon.classList.remove('rotate-180');
+    }
+
+    triggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (isYearOpen) closeYearPopover();
+      else openYearPopover();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!isYearOpen) return;
+      if (Date.now() - yearOpenedAt < 220) return;
+      if (yearPopover.contains(e.target) || triggerBtn.contains(e.target)) return;
+      closeYearPopover();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isYearOpen) closeYearPopover();
+    });
+
+    selectEl.addEventListener('change', refreshYearUI);
+    refreshYearUI();
+
+    yearUpgraders.push({
+      sync: () => {
+        if (!triggerBtn.isConnected && selectEl.isConnected) {
+          selectEl.parentNode.insertBefore(triggerBtn, selectEl.nextSibling);
+        }
+        refreshYearUI();
+        if (isYearOpen) positionYearPopover();
+      }
+    });
+  }
+
+  function scanYearSelects() {
+    const selects = Array.from(document.querySelectorAll('select'));
+    selects.forEach((sel) => {
+      const texts = Array.from(sel.options).map((o) => o.textContent || '');
+      const looksLikeYearPicker =
+        texts.some((t) => /พ\.ศ\.|256\d|257\d|202\d/.test(t)) ||
+        /year/i.test(sel.id || '') ||
+        /year/i.test(sel.name || '');
+
+      if (looksLikeYearPicker) {
+        upgradeYearSelectToPopover(sel);
+      }
+    });
+    yearUpgraders.forEach((u) => u.sync());
+  }
+
+  let rafPending = false;
+  function scheduleLayoutUpdate() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      syncButtonsOnly();
+      scanYearSelects();
+      if (isMenuOpen) positionPopoverMenu();
+    });
+  }
+
+  window.addEventListener('load', () => {
+    scheduleLayoutUpdate();
+    const observer = new MutationObserver(() => {
+      scheduleLayoutUpdate();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+})();
+</script>
   
 </body>
 </html>
